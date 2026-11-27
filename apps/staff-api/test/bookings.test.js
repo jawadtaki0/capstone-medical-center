@@ -758,6 +758,28 @@ test("A Clinic move reserves a same-specialty target and records the two appoint
       idempotencyKey: randomUUID(),
     };
   }
+  await f.db
+    .collection("bookings")
+    .updateOne({ _id: booking.id }, { $unset: { specialty: "" } });
+  const dated = good(
+    await post("list", admin.token, { date, scopeId: "clinic:synthetic" }),
+  );
+  assert.equal(dated.bookings[0].specialty, "Dentistry");
+  const upcoming = good(
+    await post("upcoming", admin.token, { query: booking.bookingNumber }),
+  );
+  assert.equal(upcoming.bookings[0].specialty, "Dentistry");
+
+  const stale = await moveTo("same");
+  const denied = await post("reschedule", admin.token, {
+    ...stale,
+    sessionVersion: "0".repeat(64),
+  });
+  assert.equal(denied.body.error?.code, "booking_stale");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: booking.id })).status,
+    "confirmed",
+  );
   const wrong = await post(
     "reschedule",
     admin.token,
