@@ -128,7 +128,12 @@ export async function createSecurityFixture({
   if (typeof hostedReview !== "boolean")
     throw new Error("Hosted review fixture selection must be explicit.");
   const collections = collectionPrefix?.startsWith("closeout_review_")
-    ? [...STAFF_COLLECTIONS, "patient_account_access_audit"]
+    ? [
+        ...STAFF_COLLECTIONS,
+        "patient_account_access_audit",
+        "reschedule_requests",
+        "reschedule_receipts",
+      ]
     : STAFF_COLLECTIONS;
   async function connectFixture() {
     const next = await connectStaffDatabase({
