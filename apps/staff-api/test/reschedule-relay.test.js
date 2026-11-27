@@ -106,21 +106,17 @@ test("Offline expiry records one email and remains replayable as a WhatsApp draf
       deliver: async (draft) => captured.push(draft),
     });
     const bookingId = "d".repeat(64);
-    await f.db
-      .collection("website_requests")
-      .insertOne({
-        _id: bookingId,
-        owner: { accountId: "demo", profileId: "child" },
-        language: "en",
-      });
-    await f.db
-      .collection("patient_accounts")
-      .insertOne({
-        _id: "demo",
-        email: "fixture@example.invalid",
-        emailVerifiedAt: clock(),
-        profiles: [{ id: "child", relationship: "child" }],
-      });
+    await f.db.collection("website_requests").insertOne({
+      _id: bookingId,
+      owner: { accountId: "demo", profileId: "child" },
+      language: "en",
+    });
+    await f.db.collection("patient_accounts").insertOne({
+      _id: "demo",
+      email: "fixture@example.invalid",
+      emailVerifiedAt: clock(),
+      profiles: [{ id: "child", relationship: "child" }],
+    });
     const id = randomUUID();
     await binding.rescheduleQueue.submit({
       id,
@@ -147,5 +143,36 @@ test("Offline expiry records one email and remains replayable as a WhatsApp draf
     assert.equal(await binding.rescheduleQueue.dispatchNext(), null);
   } finally {
     await f.close();
+  }
+});
+
+test("A queued request expires while Staff and browsers are idle", async () => {
+  const start = Date.now();
+  const deadline = new Date(start + 40);
+  let waiting = true;
+  let finish;
+  const expired = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const queue = {
+    async nextExpiry() {
+      return waiting ? deadline : null;
+    },
+    async expireQueued() {
+      if (Date.now() <= +deadline || !waiting) return;
+      waiting = false;
+      finish(Date.now());
+    },
+  };
+  const relay = createRescheduleDispatcher(queue);
+  try {
+    await relay.wake();
+    const done = await Promise.race([
+      expired,
+      new Promise((resolve) => setTimeout(() => resolve(null), 500)),
+    ]);
+    assert.ok(done > +deadline);
+  } finally {
+    relay.close?.();
   }
 });
