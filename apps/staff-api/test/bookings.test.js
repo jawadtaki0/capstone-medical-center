@@ -741,7 +741,7 @@ test("A Clinic move reserves a same-specialty target and records the two appoint
       appointmentRequired: false,
     });
   }
-  good(await authority.publish(null));
+  good(await authority.publish(date));
   const booking = good(
     await post("confirm", admin.token, await request(source)),
   ).booking;
