@@ -32,5 +32,14 @@ test("the SES sender delivers a written cancellation notice", async () => {
   const { Subject, Body } = sent[0].Content.Simple;
   assert.equal(Subject.Data, "Booking cancelled");
   assert.equal(Body.Text.Data, "Your synthetic booking was cancelled.");
-  assert.equal(Body.Html, undefined);
+  assert.match(Body.Html.Data, /cedar-email-logo/);
+  await patientAccountDelivery({
+    to: "patient@example.invalid",
+    purpose: "booking-reschedule",
+    subject: "تم تغيير وقت موعدك في سيدر",
+    message: "اسم تجريبي <b>موعد جديد</b>",
+  });
+  const arabic = sent[1].Content.Simple.Body.Html.Data;
+  assert.match(arabic, /dir="rtl"/);
+  assert.match(arabic, /&lt;b&gt;/);
 });
