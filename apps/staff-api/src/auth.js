@@ -733,7 +733,13 @@ export function createAuthService({
 
   // Health/setup validation must not touch unrelated registry collections.
   // Initialize private services only when their named authenticated route is used.
-  let bookings, patients, websiteRequests, queue, lab, assistant, assistantChats;
+  let bookings,
+    patients,
+    websiteRequests,
+    queue,
+    lab,
+    assistant,
+    assistantChats;
   const operations = createOperationsService({
     db,
     transaction,
@@ -892,6 +898,9 @@ export function createAuthService({
         guard,
         authenticated,
         now,
+        patientMoveCutoffMinutes: Number(
+          process.env.CEDAR_PATIENT_CANCEL_CUTOFF_MINUTES ?? 120,
+        ),
         afterWrite: requestIntegration
           ? (...args) => this.websiteRequests.bookingNotice(...args)
           : undefined,

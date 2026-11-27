@@ -882,6 +882,11 @@ test("Reconnect can recover the authoritative result and only one patient wins t
     },
     expiresAt: new Date(+f.clock() + 60000),
   });
+  const { beirutEnd } = await import(
+    "../../../shared/website-request-contract.mjs"
+  );
+  const cutoff = +beirutEnd(date, made[0].booking.startTime) - 120 * 60_000;
+  f.advance(cutoff - +f.clock());
   const commands = made.map(input);
   const answers = await Promise.all(
     commands.map((command) => service.processPatientReschedule(command)),
@@ -908,5 +913,13 @@ test("Reconnect can recover the authoritative result and only one patient wins t
   assert.equal(
     await f.db.collection("reschedule_receipts").countDocuments(),
     2,
+  );
+  f.advance(1);
+  const tooLate = await service.processPatientReschedule(input(made[loser]));
+  assert.equal(tooLate.reason, "expired");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: made[loser].booking.id }))
+      .status,
+    "confirmed",
   );
 });

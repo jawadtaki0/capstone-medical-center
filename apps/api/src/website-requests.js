@@ -70,6 +70,10 @@ export function createPublicIntake({
   cancellationCutoffMinutes = 120,
   deliverCancellationEmail,
   cancellationContact,
+  rescheduleQueue,
+  rescheduleDispatcher,
+  recordStaffMoveEmail,
+  sendRescheduleOutcome,
 }) {
   if (
     !Number.isSafeInteger(cancellationCutoffMinutes) ||
@@ -145,6 +149,9 @@ export function createPublicIntake({
     ...publicRequest(row, clock(), { localReviewOnly }),
     specialty: row.selection.specialty ?? null,
     cancellation: cancelState(row),
+    ...(rescheduleQueue
+      ? { rescheduleEnabled: row.status === "confirmed" }
+      : {}),
   });
   const guestExpiry = (row) =>
     Math.min(
@@ -179,6 +186,12 @@ export function createPublicIntake({
         throw unavailableCancellation();
       if (row.status === "cancelled_by_patient" && actor.channel === "account")
         return { status: row.status };
+      if (await rescheduleQueue?.hasPending(row._id, session))
+        throw requestFail(
+          "reschedule_pending",
+          "Wait for the pending reschedule to finish.",
+          409,
+        );
       const eligibility = cancelState(row);
       if (!eligibility.eligible)
         throw requestFail(
@@ -232,6 +245,252 @@ export function createPublicIntake({
         );
       },
     };
+  }
+  async function reschedule(filter, input, channel, authorize) {
+    if (!rescheduleQueue)
+      throw requestFail(
+        "reschedule_unavailable",
+        "Contact Reception for help.",
+        503,
+      );
+    const access = async (session) => {
+      const row = await requests.findOne(filter, { session });
+      if (
+        !row ||
+        row.purgedAt ||
+        row.expiresAt <= clock() ||
+        !(await authorize(row, session))
+      )
+        throw requestFail(
+          "request_unavailable",
+          "This booking is unavailable.",
+          404,
+        );
+      return row;
+    };
+    const visible = ({ id, status, reason, appointment }) => ({
+      id,
+      status,
+      ...(reason ? { reason } : {}),
+      ...(appointment
+        ? {
+            appointment: {
+              date: appointment.date,
+              startTime: appointment.startTime,
+              endTime: appointment.endTime,
+            },
+          }
+        : {}),
+    });
+    const validId = (value) =>
+      typeof value === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        value,
+      );
+    if (input.action === "read") {
+      exact(input, ["action", "date", "id"], ["action"]);
+      if (input.id !== undefined && !validId(input.id))
+        throw requestFail(
+          "reschedule_input",
+          "Choose a valid reschedule request.",
+          400,
+        );
+      const row = await access();
+      await rescheduleQueue.expireQueued();
+      const last = await rescheduleQueue.get(row._id, input.id);
+      const original = bookingDto(row);
+      const starts = +beirutEnd(row.selection.date, row.selection.startTime);
+      const eligible =
+        row.status === "confirmed" &&
+        starts > +clock() &&
+        starts - +clock() >= cancellationCutoffMinutes * 60_000;
+      const date = input.date === undefined ? null : calendarDate(input.date);
+      const options =
+        eligible && date
+          ? (await sessionReader(date))
+              .filter(
+                (s) =>
+                  s.professionalId === row.selection.professionalId &&
+                  s.scopeId === row.selection.scopeId &&
+                  +beirutEnd(s.date, s.startTime) > +clock() &&
+                  (s.date !== row.selection.date ||
+                    s.sourceSessionId !== row.selection.sourceSessionId),
+              )
+              .map(({ date, sourceSessionId, startTime, endTime }) => ({
+                date,
+                sourceSessionId,
+                startTime,
+                endTime,
+              }))
+          : [];
+      const staff = (await rescheduleDispatcher.status()).staff;
+      return {
+        original,
+        eligible,
+        staff,
+        options,
+        last: last ? visible(last) : null,
+      };
+    }
+    exact(
+      input,
+      [
+        "action",
+        "id",
+        "confirmed",
+        "date",
+        "sourceSessionId",
+        "startTime",
+        "endTime",
+      ],
+      [
+        "action",
+        "id",
+        "confirmed",
+        "date",
+        "sourceSessionId",
+        "startTime",
+        "endTime",
+      ],
+    );
+    if (
+      input.action !== "submit" ||
+      input.confirmed !== true ||
+      !validId(input.id)
+    )
+      throw requestFail(
+        "reschedule_confirmation",
+        "Review and confirm the proposed appointment.",
+        400,
+      );
+    const date = calendarDate(input.date);
+    const checked = await access();
+    const bookingId = checked._id;
+    const matches = (prior) =>
+      prior &&
+      ["date", "sourceSessionId", "startTime", "endTime"].every(
+        (k) => prior.destination[k] === input[k],
+      );
+    const prior = await rescheduleQueue.get(bookingId, input.id);
+    if (prior) {
+      if (!matches(prior))
+        throw requestFail(
+          "reschedule_id_conflict",
+          "This request ID refers to another move.",
+          409,
+        );
+      return visible(prior);
+    }
+    const slot = (await sessionReader(date)).find(
+      (s) =>
+        s.sourceSessionId === input.sourceSessionId &&
+        s.professionalId === checked.selection.professionalId &&
+        s.scopeId === checked.selection.scopeId &&
+        s.startTime === input.startTime &&
+        s.endTime === input.endTime,
+    );
+    if (!slot || +beirutEnd(date, slot.startTime) <= +clock())
+      throw requestFail(
+        "reschedule_outside_schedule",
+        "Choose another published appointment.",
+        409,
+      );
+    await rescheduleQueue.expireQueued();
+    let job;
+    try {
+      job = await tx(async (session) => {
+        const row = await access(session);
+        if (
+          row._id !== bookingId ||
+          row.publicVersion !== checked.publicVersion ||
+          row.status !== "confirmed" ||
+          !row.bookingReference
+        )
+          throw requestFail(
+            "reschedule_booking_changed",
+            "The booking changed. Review it again.",
+            409,
+          );
+        if (await rescheduleQueue.hasPending(bookingId, session))
+          throw requestFail(
+            "reschedule_pending",
+            "A change is already pending for this booking.",
+            409,
+          );
+        const original = row.selection;
+        const starts = +beirutEnd(original.date, original.startTime);
+        const cutoff = starts - cancellationCutoffMinutes * 60_000;
+        if (
+          starts <= +clock() ||
+          cutoff < +clock() ||
+          (date === original.date &&
+            slot.sourceSessionId === original.sourceSessionId)
+        )
+          throw requestFail(
+            "reschedule_expired",
+            "Online rescheduling is unavailable. Contact Reception.",
+            409,
+          );
+        await requests.updateOne(
+          { _id: bookingId },
+          { $inc: { rescheduleRevision: 1 } },
+          { session },
+        );
+        return rescheduleQueue.submit(
+          {
+            id: input.id,
+            bookingId,
+            expectedVersion: row.publicVersion,
+            channel,
+            original: {
+              bookingNumber: row.bookingReference,
+              professionalId: original.professionalId,
+              date: original.date,
+              startTime: original.startTime,
+              endTime: original.endTime,
+            },
+            destination: {
+              date,
+              scopeId: slot.scopeId,
+              sourceSessionId: slot.sourceSessionId,
+              startTime: slot.startTime,
+              endTime: slot.endTime,
+            },
+            expiresAt: new Date(
+              Math.min(
+                cutoff,
+                +beirutEnd(date, slot.startTime) - 1,
+                +row.expiresAt,
+              ),
+            ),
+          },
+          session,
+        );
+      });
+    } catch (error) {
+      if (
+        error.code !== 11000 &&
+        error.code !== "reschedule_pending" &&
+        error.code !== "reschedule_booking_changed"
+      )
+        throw error;
+      const retry = await rescheduleQueue.get(bookingId, input.id);
+      if (matches(retry)) return visible(retry);
+      if (retry)
+        throw requestFail(
+          "reschedule_id_conflict",
+          "This request ID refers to another move.",
+          409,
+        );
+      if (error.code !== 11000) throw error;
+      throw requestFail(
+        "reschedule_pending",
+        "A change is already pending for this booking.",
+        409,
+      );
+    }
+    void rescheduleDispatcher.wake().catch(() => {});
+    return visible(job);
   }
   async function sendPatientCancellationEmail(requestId) {
     if (!deliverCancellationEmail) return;
@@ -517,6 +776,29 @@ export function createPublicIntake({
         authorize,
       );
     },
+    async profileReschedule(owner, reference, input, authorize) {
+      await count(owner.accountId, "reschedule-account", 60);
+      if (
+        typeof reference !== "string" ||
+        !/^WR-[A-F0-9]{16}$/u.test(reference)
+      )
+        throw requestFail(
+          "request_unavailable",
+          "This booking is unavailable.",
+          404,
+        );
+      return reschedule(ownedBy(owner, reference), input, "account", authorize);
+    },
+    async guestReschedule(proof, source, input) {
+      await count(source, "reschedule-guest", 60);
+      secret(proof);
+      return reschedule(
+        { tokenHash: digest(proof), owner: { $exists: false } },
+        input,
+        "guest_link",
+        () => true,
+      );
+    },
     async guestCancellation(proof, source) {
       const { filter, verify } = await guestRow(proof, source);
       const row = await requests.findOne(filter);
@@ -557,6 +839,9 @@ export function createPublicIntake({
       return {
         ...publicRequest(r, clock(), { localReviewOnly }),
         ...guestCancellationLink(r),
+        ...(rescheduleQueue
+          ? { rescheduleEnabled: r.status === "confirmed" && !r.owner }
+          : {}),
       };
     },
     async pull(cursor = 0) {
@@ -671,7 +956,7 @@ export function createPublicIntake({
         );
         return { accepted: true, patientCancelled: true };
       }
-      exact(event, [
+      const eventFields = [
         "requestId",
         "sequence",
         "status",
@@ -679,7 +964,8 @@ export function createPublicIntake({
         "bookingReference",
         "at",
         "digest",
-      ]);
+      ];
+      exact(event, [...eventFields, "move"], eventFields);
       if (
         !/^[a-f0-9]{64}$/.test(event.requestId) ||
         !Number.isSafeInteger(event.sequence) ||
@@ -702,7 +988,47 @@ export function createPublicIntake({
         (event.status === "confirmed" && !event.bookingReference)
       )
         throw requestFail("request_input", "Invalid tracking update.", 400);
-      return tx(async (session) => {
+      const move = event.move;
+      if (move) {
+        exact(move, [
+          "status",
+          "initiatedBy",
+          "previousBookingReference",
+          "original",
+          "destination",
+        ]);
+        exact(move.destination, [
+          "date",
+          "startTime",
+          "endTime",
+          "scopeId",
+          "sourceSessionId",
+          "professionalName",
+          "professionalId",
+          "specialty",
+        ]);
+        if (
+          event.status !== "confirmed" ||
+          move.initiatedBy !== "staff" ||
+          move.status !== "committed" ||
+          !/^B-\d{8,16}$/.test(move.previousBookingReference) ||
+          +beirutEnd(move.destination.date, move.destination.endTime) <=
+            +beirutEnd(move.destination.date, move.destination.startTime) ||
+          [
+            "scopeId",
+            "sourceSessionId",
+            "professionalName",
+            "professionalId",
+            "specialty",
+          ].some(
+            (k) =>
+              typeof move.destination[k] !== "string" ||
+              move.destination[k].length > 200,
+          )
+        )
+          throw requestFail("request_input", "Invalid booking move.", 400);
+      }
+      const accepted = await tx(async (session) => {
         const r = await requests.findOne({ _id: event.requestId }, { session });
         alive(r);
         if (r.status === "cancelled_by_patient")
@@ -731,6 +1057,16 @@ export function createPublicIntake({
             "request_sync_conflict",
             "Tracking transition conflict.",
           );
+        if (
+          move &&
+          (r.status !== "confirmed" ||
+            r.bookingReference !== move.previousBookingReference)
+        )
+          throw requestFail(
+            "request_sync_conflict",
+            "Original booking changed.",
+            409,
+          );
         await requests.updateOne(
           { _id: r._id },
           {
@@ -740,6 +1076,22 @@ export function createPublicIntake({
               bookingReference: event.bookingReference,
               publicVersion: event.sequence,
               lastDigest: claimed,
+              ...(move
+                ? {
+                    selection: { ...r.selection, ...move.destination },
+                    endsAt: beirutEnd(
+                      move.destination.date,
+                      move.destination.endTime,
+                    ),
+                    expiresAt: new Date(
+                      +beirutEnd(
+                        move.destination.date,
+                        move.destination.endTime,
+                      ) +
+                        30 * 86400000,
+                    ),
+                  }
+                : {}),
             },
             $push: {
               events: {
@@ -751,8 +1103,14 @@ export function createPublicIntake({
           },
           { session },
         );
+        if (move) await recordStaffMoveEmail?.(r, event, session);
         return { accepted: true, sequence: event.sequence, digest: claimed };
       });
+      if (move && accepted.accepted)
+        void sendRescheduleOutcome?.(
+          `staff:${event.requestId}:${event.sequence}`,
+        ).catch(() => {});
+      return accepted;
     },
     async rotate(input) {
       exact(input, ["requestId", "generation", "key"]);

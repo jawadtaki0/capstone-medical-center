@@ -1,3 +1,5 @@
+import { rescheduleEnrollment } from "../../../shared/reschedule-connection.mjs";
+import { startRescheduleConnection } from "./reschedule-connection.js";
 import {
   loadRequestConfig,
   createRequestTransport,
@@ -42,6 +44,7 @@ export function createAuthorityLifecycle({
   async function dispose(candidate) {
     if (!candidate) return;
     try {
+      candidate.rescheduleConnection?.stop();
       await candidate.requestWorker?.stop().catch(() => {});
       await candidate.worker?.stop().catch(() => {});
       await candidate.connection.client.close();
@@ -88,6 +91,13 @@ export function createAuthorityLifecycle({
     try {
       const connection = await connectDatabase({ database, demoMode: true });
       candidate = { connection };
+      const enrollment = rescheduleEnrollment(process.env);
+      if (enrollment && requestIntegration)
+        candidate.rescheduleConnection = startRescheduleConnection({
+          ...enrollment,
+          url: process.env.CEDAR_RESCHEDULE_BRIDGE_URL,
+          process: candidate.app.locals.processPatientReschedule,
+        });
       if (stopping) {
         await dispose(candidate);
         return;

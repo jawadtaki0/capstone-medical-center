@@ -57,7 +57,7 @@ async function gmailRequest(stage, url, options) {
 
 // Cancellation notices arrive written; account links use the templates.
 function mailContent({ purpose, link, language, subject, message }) {
-  if (purpose !== "booking-cancellation")
+  if (!["booking-cancellation", "booking-reschedule"].includes(purpose))
     return patientLinkEmail({ purpose, link, language });
   if (!subject || typeof subject !== "string" || !message)
     throw Error("Patient mail input unavailable.");

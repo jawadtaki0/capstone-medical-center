@@ -527,6 +527,24 @@ export function patientAccountRouter({
         Boolean(await accounts.findOne(guard, { session })),
     );
   });
+  post("/reschedule-booking", async (body, req) => {
+    const { row, guard } = await current(req);
+    const { profileId, reference, ...input } = body;
+    ownedProfile(row, profileId);
+    if (!intake?.profileReschedule) throw new AccountError("try_later", 503);
+    return intake.profileReschedule(
+      { accountId: row._id, profileId },
+      reference,
+      input,
+      async (_request, session) =>
+        Boolean(await accounts.findOne(guard, { session })),
+    );
+  });
+  post("/guest-reschedule", async (body, req) => {
+    const { proof, ...input } = body;
+    if (!intake?.guestReschedule) throw new AccountError("try_later", 503);
+    return intake.guestReschedule(proof, sourceReader(req), input);
+  });
   post("/guest-cancellation", async (body, req) => {
     exact(body, ["proof"]);
     if (!intake?.guestCancellation) throw new AccountError("try_later", 503);

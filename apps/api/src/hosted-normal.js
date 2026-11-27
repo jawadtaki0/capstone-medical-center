@@ -9,6 +9,7 @@ import {
 } from "../../../shared/patient-ingress.mjs";
 import { createHostedRuntime, createHostedApp } from "./hosted-review.js";
 import { createPublicationReceiver } from "./publication-receiver.js";
+import { createRescheduleBinding } from "./reschedule-binding.js";
 import { createPublicIntake } from "./website-requests.js";
 import {
   ensurePatientAccountIndexes,
@@ -120,6 +121,7 @@ export function createHostedNormalApplication({
   patientAccountDelivery,
   labReportDelivery,
   phoneKey,
+  rescheduleEnabled = false,
 } = {}) {
   validateHostedNormalConfig(config);
   const accountsEnabled =
@@ -163,6 +165,12 @@ export function createHostedNormalApplication({
         demoMode: true,
         environment: config,
       });
+      const reschedule = rescheduleEnabled
+        ? await createRescheduleBinding(db, client, {
+            deliver: patientAccountDelivery,
+            contact: config.contact,
+          })
+        : {};
       const intake = createPublicIntake({
         db,
         client,
@@ -171,6 +179,7 @@ export function createHostedNormalApplication({
         cancellationContact: config.contact,
         cancellationCutoffMinutes: config.cancellationCutoffMinutes,
         deliverCancellationEmail: patientAccountDelivery,
+        ...reschedule,
         sessionReader: (date) => receiver.requestSessions(date),
         professionalReader: (date) => receiver.requestProfessionals(date),
         upcomingReader: (input) => receiver.requestUpcoming(input),
@@ -197,10 +206,16 @@ export function createHostedNormalApplication({
           }),
         });
       }
-      return { db, receiver, intake, patientAccounts };
+      return {
+        db,
+        receiver,
+        intake,
+        patientAccounts,
+        rescheduleDispatcher: reschedule.rescheduleDispatcher,
+      };
     },
   });
-  return createHostedApp({
+  const application = createHostedApp({
     config,
     clientOrigin: [config.publicBase, CEDAR_LINK_ORIGIN],
     runtime,
@@ -210,4 +225,12 @@ export function createHostedNormalApplication({
     failureMessage:
       "The capstone server may be waking or temporarily unavailable. Please retry; no booking is confirmed.",
   });
+  return {
+    ...application,
+    async rescheduleDispatcher() {
+      const { rescheduleDispatcher } = await runtime.ready();
+      if (!rescheduleDispatcher) throw Error("Reschedule bridge unavailable");
+      return rescheduleDispatcher;
+    },
+  };
 }

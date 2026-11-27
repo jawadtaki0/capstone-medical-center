@@ -17,6 +17,7 @@
     "express": "^5.2.1",
     "helmet": "^8.3.0",
     "libphonenumber-js": "1.13.14",
-    "mongodb": "^7.7.0"
+    "mongodb": "^7.7.0",
+    "ws": "8.19.0"
   }
 }

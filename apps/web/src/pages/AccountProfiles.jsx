@@ -1,3 +1,4 @@
+import RescheduleBooking from "../components/RescheduleBooking.jsx";
 import { cancellationUnavailable } from "../components/CancellationForm.jsx";
 import BookingCancellationDialog from "../components/BookingCancellationDialog.jsx";
 import { bookingStatus } from "../components/AssistantAccountCards.jsx";
@@ -205,6 +206,27 @@ export function AccountProfiles({ account, language, t }) {
                             )}
                           </p>
                         )}
+                      {request.rescheduleEnabled && (
+                        <RescheduleBooking
+                          reference={request.reference}
+                          profileId={profile.id}
+                          ar={ar}
+                          onCommitted={(appointment) =>
+                            setExpanded((current) =>
+                              current?.id === profile.id && current.requests
+                                ? {
+                                    ...current,
+                                    requests: current.requests.map((entry) =>
+                                      entry.reference === request.reference
+                                        ? { ...entry, ...appointment }
+                                        : entry,
+                                    ),
+                                  }
+                                : current,
+                            )
+                          }
+                        />
+                      )}
                       {request.cancellation?.eligible && (
                         <>
                           <Button

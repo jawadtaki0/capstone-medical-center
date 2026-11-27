@@ -1,3 +1,4 @@
+import RescheduleBooking from "../components/RescheduleBooking.jsx";
 import { useEffect, useRef, useState } from "react";
 import PublicPage from "../components/PublicPage.jsx";
 import RequestForm from "../request-preview/RequestForm.jsx";
@@ -176,6 +177,12 @@ export default function WebsiteRequestPage({ tracking = false, account }) {
                 requestHref="/request"
               />
             )}{" "}
+            {data?.rescheduleEnabled && (
+              <RescheduleBooking
+                proof={window.location.hash.slice(1)}
+                ar={language === "ar"}
+              />
+            )}
             {data?.cancellationLink && (
               <a
                 className="button button-secondary"

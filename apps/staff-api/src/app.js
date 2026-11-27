@@ -54,6 +54,8 @@ export function createApp({
           labEnabled,
         })
       : null;
+  app.locals.processPatientReschedule = (command) =>
+    auth.bookings.processPatientReschedule(command);
   app.locals.websiteRequests = () => auth?.websiteRequests;
   app.locals.reconcileQueue = () => auth?.queue.reconcile();
   app.disable("x-powered-by");

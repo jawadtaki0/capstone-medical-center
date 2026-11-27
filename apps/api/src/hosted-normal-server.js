@@ -1,3 +1,5 @@
+import { rescheduleEnrollment } from "../../../shared/reschedule-connection.mjs";
+import { attachRescheduleSocket } from "./reschedule-socket.js";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,8 +17,10 @@ export async function startHostedNormalServer({
     raw = environment.PORT ?? "10000";
   if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1 || Number(raw) > 65535)
     throw Error("Invalid hosted PORT.");
+  const enrollment = rescheduleEnrollment(environment);
   const application = createHostedNormalApplication({
     config,
+    rescheduleEnabled: Boolean(enrollment),
     sourceReader: createNormalSource(environment, config),
     ...loadHostedPatientAccounts(environment),
   });
@@ -28,9 +32,16 @@ export async function startHostedNormalServer({
     await application.close();
     throw Error("Hosted capstone startup failed.");
   }
+  const relay =
+    enrollment &&
+    attachRescheduleSocket(server, {
+      ...enrollment,
+      getDispatcher: application.rescheduleDispatcher,
+    });
   return {
     server,
     async stop() {
+      relay?.close();
       server.closeIdleConnections?.();
       await new Promise((done) => {
         const timer = setTimeout(() => {
