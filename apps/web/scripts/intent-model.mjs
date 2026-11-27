@@ -37,7 +37,7 @@ export const intentModelDirectory = fileURLToPath(
   new URL("../intent-model/multilingual-e5-small", import.meta.url),
 );
 
-async function checksum(path) {
+export async function checksum(path) {
   const hash = createHash("sha256");
   try {
     for await (const chunk of createReadStream(path)) hash.update(chunk);

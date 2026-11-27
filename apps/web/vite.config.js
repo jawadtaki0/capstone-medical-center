@@ -1,3 +1,4 @@
+import { browserIntentAssets } from "./scripts/browser-intent-assets.mjs";
 import { assistantReviewPlugin } from "./server/assistant-review.js";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
@@ -30,6 +31,7 @@ function localPrototypePhoto() {
 export default defineConfig({
   plugins: [
     react(),
+    browserIntentAssets(),
     localPrototypePhoto(),
     ...(process.env.CEDAR_ASSISTANT_ISOLATED_REVIEW === "1"
       ? [

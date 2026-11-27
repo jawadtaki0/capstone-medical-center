@@ -18,6 +18,7 @@ export default function AssistantChange({
   onDone,
   initialBooking = null,
   onBusyChange,
+  assistantReviewed = false,
 }) {
   const t = TEXT[language],
     moving = type === "reschedule",
@@ -58,7 +59,9 @@ export default function AssistantChange({
     key.current ??= crypto.randomUUID();
     const result = await task.run(() =>
       moving
-        ? api.rescheduleBooking({
+        ? (assistantReviewed
+            ? api.rescheduleAssistantBooking
+            : api.rescheduleBooking)({
             bookingId: booking.id,
             date: session.date,
             scopeId: session.scopeId,

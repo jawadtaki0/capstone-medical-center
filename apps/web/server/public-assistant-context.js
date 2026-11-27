@@ -1,3 +1,4 @@
+import { explicitHoursIntent } from "./public-assistant-hours-routing.js";
 import { catalogueIntent } from "./public-assistant-facts.js";
 import { specialtyDefinitions } from "../src/data/specialties.js";
 import { laboratoryTests } from "../src/data/labAudioContent.js";
@@ -240,6 +241,13 @@ export function localRoute(message) {
   // Medication advice that mentions an appointment or result is still clinical.
   if (["private", "clinical"].includes(category) && clinicalConcept(message))
     return { category: "clinical", intent: null };
+  if (
+    (!category || category === "cancel" || category === "private") &&
+    /\b(?:reschedule|move|change|postpone)\b.{0,32}\b(?:appointment|booking)\b|(?:تغيير|غير|بدل|اجل).{0,28}(?:موعد|حجز)/u.test(
+      canon(message),
+    )
+  )
+    return { category: "cancel", intent: "reschedule_request" };
   const intent = privateAccountIntent(message, category);
   if (
     !intent &&
@@ -278,6 +286,8 @@ export function browserPublicRequest(input, previous, today, published = []) {
         }
       : { intent: "hours", ...follow };
 
+  const explicitHours = explicitHoursIntent(message, today, previous);
+  if (explicitHours) return explicitHours;
   const fixed = fixedDemoIntent(message, null);
   if (fixed) return { intent: fixed };
   const turn = { date: today, context, demo: true, lang: "en" };

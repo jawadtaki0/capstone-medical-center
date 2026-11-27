@@ -140,6 +140,10 @@ export function createBookingService({
         bookingId: b.id,
         actorId: context.account._id,
         action,
+        source:
+          action === "confirmed" && b.source === "website"
+            ? "website"
+            : "staff_app",
         occurredAt: at,
         ...(reason ? { reason } : {}),
       },
@@ -392,6 +396,7 @@ export function createBookingService({
         patientId: replacement.patientId,
         actorId: context.account._id,
         source,
+        ...(source === "staff_ai" ? { confirmedBy: context.account._id } : {}),
         action: "rescheduled",
         occurredAt: at,
         previous: appointment(old),
@@ -850,7 +855,7 @@ export function createBookingService({
         };
       }),
     // One transaction: if the new session cannot be confirmed, nothing changes.
-    reschedule: (token, input) =>
+    reschedule: (token, input, initiatedIn = "staff_app") =>
       run(token, true, async (session, context, a, at) => {
         allowFields(input, [
           "bookingId",
@@ -862,6 +867,15 @@ export function createBookingService({
           "publicReason",
           "noticeLanguage",
         ]);
+        if (
+          initiatedIn === "staff_ai" &&
+          !/^[\da-f]{64}$/.test(input.sessionVersion ?? "")
+        )
+          throw fail(
+            "booking_input",
+            "Review the selected session before confirming.",
+            400,
+          );
         authorize(context, a, input.scopeId);
         uuid(input.idempotencyKey);
         const old = await bookings.findOne(
@@ -945,7 +959,7 @@ export function createBookingService({
           true,
         );
         await afterWrite?.(session, context, b, "rescheduled", at, input, old);
-        await recordMove(session, context, old, b, at, "staff_app");
+        await recordMove(session, context, old, b, at, initiatedIn);
         return { booking: dto(b), previous: dto(old) };
       }),
     list: (token, input) =>

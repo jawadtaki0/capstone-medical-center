@@ -237,6 +237,12 @@ export function createApp({
       ),
     );
   }
+  app.post(
+    "/bookings/reschedule-assistant",
+    route((service, request) =>
+      service.bookings.reschedule(bearer(request), request.body, "staff_ai"),
+    ),
+  );
   for (const action of [
     "list",
     "notices",

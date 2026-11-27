@@ -17,6 +17,7 @@ import {
   symptomRequest,
   standaloneArabizi,
 } from "../../server/public-assistant-demo.js";
+import { agreeHoursIntent } from "../../server/public-assistant-hours-routing.js";
 import { questionLanguage } from "../../server/public-assistant-demo-turns.js";
 import { createRequestClient } from "../website-request-client.js";
 import {
@@ -182,12 +183,21 @@ export default function PublicAssistant({ account, onAccount }) {
           my_bookings: panelCopy.signedInBookings,
           booking_status: panelCopy.signedInBookings,
           cancel_request: cancelChatCopy[panelLanguage],
+          reschedule_request:
+            panelLanguage === "ar"
+              ? "اختر الموعد لمراجعة وقت جديد."
+              : "Choose the booking to review a new time.",
           sign_in: panelCopy.signedInAccount,
         }[intent] ?? privateText;
     } else if (account === undefined) {
       privateText = panelCopy.busy;
     } else {
-      privateText = rulesCopy[panelLanguage].private;
+      privateText =
+        intent === "reschedule_request"
+          ? panelLanguage === "ar"
+            ? "سجّل الدخول أو افتح رابط متابعة حجز الضيف من رسالة التأكيد. تواصل مع الاستقبال للمساعدة."
+            : "Sign in or open the guest booking link from your confirmation. Contact Reception for help."
+          : rulesCopy[panelLanguage].private;
     }
   }
   const urgentShown =
@@ -317,6 +327,17 @@ export default function PublicAssistant({ account, onAccount }) {
             )
           ).flat();
           request = browserPublicRequest(value, context, today, published);
+        }
+        if (!request) {
+          request = await agreeHoursIntent(
+            value,
+            today,
+            context,
+            async (text) => {
+              const { rankHours } = await import("../browser-hours-matcher.js");
+              return rankHours(text);
+            },
+          ).catch(() => null);
         }
       }
       if (!request) throw Error();

@@ -1,3 +1,4 @@
+import { rankPublicIntentVector } from "./public-assistant-vector-rank.js";
 import { createHash } from "node:crypto";
 import { dirname, basename, resolve } from "node:path";
 import { intentModel, intentModelDirectory } from "../scripts/intent-model.mjs";
@@ -23,11 +24,6 @@ export function intentBand(ranking, thresholds = intentThresholds) {
       .map(({ intent }) => intent),
   };
 }
-
-const examples = Object.entries(publicIntentBank).flatMap(
-  ([intent, questions]) => questions.map((question) => ({ intent, question })),
-);
-const cosine = (v, w) => v.reduce((score, x, i) => score + x * w[i], 0);
 
 // Changes whenever the model or any example does, so stale vectors cannot load.
 export const bankFingerprint = () =>
@@ -59,22 +55,7 @@ export function createLocalIntentRanker(modelDirectory) {
       throw Error("Intent vectors are out of date");
     ready ??= createEncoder(modelDirectory);
     const [vector] = await (await ready)([question]);
-    const scored = new Map(
-      Object.keys(publicIntentBank).map((intent) => [intent, []]),
-    );
-    for (const [i, { intent }] of examples.entries()) {
-      scored.get(intent).push(cosine(vector, precomputed.vectors[i]));
-    }
-    return [...scored]
-      .map(([intent, scores]) => ({
-        intent,
-        score:
-          scores
-            .sort((a, b) => b - a)
-            .slice(0, 3)
-            .reduce((sum, score) => sum + score, 0) / 3,
-      }))
-      .sort((a, b) => b.score - a.score);
+    return rankPublicIntentVector(vector);
   };
 }
 

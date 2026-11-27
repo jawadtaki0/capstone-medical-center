@@ -72,6 +72,7 @@ export async function readActivity(db, session, account, input) {
         projection: {
           bookingId: 1,
           actorId: 1,
+          confirmedBy: 1,
           action: 1,
           source: 1,
           occurredAt: 1,
@@ -104,6 +105,7 @@ export async function readActivity(db, session, account, input) {
         ? mask(booking.patientName)
         : booking.patientName,
       actor: entry.actorId,
+      ...(entry.confirmedBy ? { confirmedBy: entry.confirmedBy } : {}),
       action: entry.action,
       source: entry.source ?? (entry.actorId ? "staff_app" : "system"),
       at: entry.occurredAt,

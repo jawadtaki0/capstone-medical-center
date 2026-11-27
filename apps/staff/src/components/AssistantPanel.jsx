@@ -76,6 +76,7 @@ function Task({
       user={user}
       onSensitiveAction={onSensitiveAction}
       onNavigate={onNavigate}
+      assistantReviewed
     />
   ) : (
     <div className="staff-actions assistant-actions">

@@ -28,6 +28,7 @@ const names = [
   "cancelBooking",
   "upcomingBookings",
   "rescheduleBooking",
+  "rescheduleAssistantBooking",
   "affectedBookings",
   "searchPatients",
   "readPatient",

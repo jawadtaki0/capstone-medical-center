@@ -310,7 +310,7 @@ function validatePayload(name, payload) {
     startPasswordChange: ["password"],
     completePasswordIdentity: ["method", "code"],
     savePasswordChange: ["newPassword", "confirmation"],
-  }[name];
+  }[name === "rescheduleAssistantBooking" ? "rescheduleBooking" : name];
   if (!fields || Object.keys(payload).some((key) => !fields.includes(key)))
     throw new Error("Unexpected action fields.");
 }

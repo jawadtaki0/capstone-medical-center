@@ -563,6 +563,8 @@ export function createBroker({
     cancelBooking: (payload) => call("/bookings/cancel", payload, true),
     upcomingBookings: (payload) => call("/bookings/upcoming", payload, true),
     rescheduleBooking: (payload) => call("/bookings/reschedule", payload, true),
+    rescheduleAssistantBooking: (payload) =>
+      call("/bookings/reschedule-assistant", payload, true),
     affectedBookings: (payload) => call("/bookings/affected", payload, true),
     searchPatients: (payload) => call("/patients/search", payload, true),
     readPatient: (payload) => call("/patients/read", payload, true),

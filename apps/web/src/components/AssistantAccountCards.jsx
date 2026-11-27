@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import RescheduleBooking from "./RescheduleBooking.jsx";
 import { accountRequest } from "../patient-account-client.js";
 import { cancellationUnavailable } from "./CancellationForm.jsx";
 import BookingCancellationDialog, { BookingSummary } from "./BookingCancellationDialog.jsx";
@@ -117,6 +118,11 @@ export default function AssistantAccountCards({
     return (
       <>
         <a href="/account">{t("Sign in", "تسجيل الدخول")}</a>
+        {intent === "reschedule_request" &&
+          window.location.pathname === "/track" &&
+          window.location.hash.length > 1 && (
+            <RescheduleBooking proof={window.location.hash.slice(1)} ar={ar} />
+          )}
         {intent === "cancel_request" && (
           <a href="/cancel">{t("Guest cancellation", "إلغاء موعد الضيف")}</a>
         )}
@@ -224,6 +230,28 @@ export default function AssistantAccountCards({
                     </span>
                   )}
                 </div>
+                {intent === "reschedule_request" &&
+                  record.rescheduleEnabled && (
+                    <RescheduleBooking
+                      reference={record.reference}
+                      profileId={selected}
+                      ar={ar}
+                      onCommitted={(appointment) =>
+                        setRecords((current) =>
+                          current.map((entry) =>
+                            entry.reference === record.reference
+                              ? {
+                                  ...entry,
+                                  date: appointment.selection.date,
+                                  startTime: appointment.selection.startTime,
+                                  endTime: appointment.selection.endTime,
+                                }
+                              : entry,
+                          ),
+                        )
+                      }
+                    />
+                  )}
                 {record.cancellation?.reason &&
                   !["cancelled", "cancelled_by_patient"].includes(
                     record.status,
