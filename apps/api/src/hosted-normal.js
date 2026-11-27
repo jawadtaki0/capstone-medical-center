@@ -251,7 +251,67 @@ export function createHostedNormalApplication({
             .sort({ completedAt: -1 })
             .limit(20)
             .toArray();
-          return { ...status, totals, recent };
+          const hourAgo = new Date(Date.now() - 3600_000);
+          const [lastSuccessful, activityTrend, ...mail] = await Promise.all([
+            jobs.findOne(
+              { staffOutcome: true },
+              { sort: { completedAt: -1 }, projection: { completedAt: 1 } },
+            ),
+            jobs
+              .aggregate([
+                { $match: { completedAt: { $gte: window } } },
+                {
+                  $group: {
+                    _id: {
+                      $dateToString: {
+                        date: "$completedAt",
+                        format: "%Y-%m-%d",
+                        timezone: "Asia/Beirut",
+                      },
+                    },
+                    count: { $sum: 1 },
+                  },
+                },
+                { $sort: { _id: 1 } },
+                { $project: { _id: 0, date: "$_id", count: 1 } },
+              ])
+              .toArray(),
+            ...[
+              [jobs, "emailState", "emailCompletedAt"],
+              [
+                binding.db.collection("website_requests"),
+                "cancellationEmailState",
+                "cancellationEmailCompletedAt",
+              ],
+              [
+                binding.db.collection("hosted_lab_reports"),
+                "emailStatus",
+                "emailCompletedAt",
+              ],
+            ].map(async ([collection, stateField, dateField]) => {
+              const count = await collection.countDocuments({
+                [stateField]: "failed",
+                [dateField]: { $gte: hourAgo },
+              });
+              if (count) return count;
+              return (await collection.findOne(
+                { [stateField]: { $in: ["sent", "failed"] } },
+                { projection: { _id: 1 } },
+              ))
+                ? 0
+                : null;
+            }),
+          ]);
+          return {
+            ...status,
+            totals,
+            recent,
+            trend: activityTrend,
+            lastSuccessfulAt: lastSuccessful?.completedAt,
+            emailFailures: mail.some((value) => value !== null)
+              ? mail.reduce((sum, count) => sum + (count ?? 0), 0)
+              : null,
+          };
         })),
     validateConfig: validateHostedNormalConfig,
     failureMessage:

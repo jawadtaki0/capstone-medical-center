@@ -67,6 +67,9 @@ export default function ActivityPage({ api, admin }) {
       confirmed: t("Confirmed", "مؤكّد"),
       rescheduled: t("Rescheduled", "تغيير الموعد"),
       cancelled: t("Cancelled", "ملغى"),
+      ordered: t("Lab order created", "أُنشئ طلب مختبر"),
+      collect: t("Specimen collected", "تم جمع العينة"),
+      "release-report": t("Report released", "صدر التقرير"),
       staff_app: t("Staff app", "تطبيق الموظفين"),
       website: t("Website", "الموقع"),
       staff_ai: t("Staff AI", "مساعد الموظفين"),
@@ -134,7 +137,14 @@ export default function ActivityPage({ api, admin }) {
             onChange={(e) => update("action", e.target.value)}
           >
             <option value="">{t("All", "الكل")}</option>
-            {["confirmed", "rescheduled", "cancelled"].map((x) => (
+            {[
+              "confirmed",
+              "rescheduled",
+              "cancelled",
+              "ordered",
+              "collect",
+              "release-report",
+            ].map((x) => (
               <option key={x} value={x}>
                 {label(x)}
               </option>

@@ -457,6 +457,17 @@ export function createWebsiteRequestService({
             { session },
           );
           await invalidateAvailability(db, session, b.date);
+          await db.collection("booking_changes").insertOne(
+            {
+              _id: "patient-cancel:" + r._id,
+              bookingId: b._id,
+              actorId: null,
+              source: "website",
+              action: "cancelled",
+              occurredAt: at,
+            },
+            { session },
+          );
         }
       }
       r.status = "cancelled_by_patient";

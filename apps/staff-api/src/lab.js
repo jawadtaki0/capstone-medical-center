@@ -172,7 +172,14 @@ export function createLabService({
           status: "Registered",
           tests,
           specimens,
-          history: [],
+          history: [
+            {
+              action: "ordered",
+              at,
+              actor: auth.account._id,
+              status: "Registered",
+            },
+          ],
         };
         await orders.insertOne(order, options);
         return order;

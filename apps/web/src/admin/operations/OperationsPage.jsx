@@ -153,6 +153,41 @@ export default function OperationsPage() {
               {t("Loading operations…", "جارٍ تحميل العمليات…")}
             </p>
           )}
+          {data?.health && (
+            <section aria-label={t("Operational health", "الحالة التشغيلية")}>
+              {(data.health.email === "alert" ||
+                data.health.staffSync === "delayed") && (
+                <p role="alert">
+                  {data.health.email === "alert" &&
+                    t(
+                      "More than two emails failed in the last hour. ",
+                      "تعذّر إرسال أكثر من رسالتين خلال الساعة الماضية. ",
+                    )}
+                  {data.health.staffSync === "delayed" &&
+                    t(
+                      "Staff reschedule sync is more than ten minutes overdue.",
+                      "تأخّرت مزامنة تغيير المواعيد مع الموظفين أكثر من عشر دقائق.",
+                    )}
+                </p>
+              )}
+              {data.health.email === "unknown" && (
+                <p>
+                  {t(
+                    "Email delivery status is unknown.",
+                    "حالة إرسال البريد غير معروفة.",
+                  )}
+                </p>
+              )}
+              {data.health.staffSync === "unknown" && (
+                <p>
+                  {t(
+                    "Staff sync status is unknown.",
+                    "حالة مزامنة الموظفين غير معروفة.",
+                  )}
+                </p>
+              )}
+            </section>
+          )}
           {queue && (
             <div className="cedar-ops-grid">
               <article>
@@ -214,6 +249,36 @@ export default function OperationsPage() {
                 </ol>
               ) : (
                 <p>{t("No recent outcomes.", "لا توجد نتائج حديثة.")}</p>
+              )}
+            </section>
+          )}
+          {data && !live && (
+            <section aria-labelledby="cedar-ops-trend">
+              <h2 id="cedar-ops-trend">
+                {t("Results by Beirut date", "النتائج حسب تاريخ بيروت")}
+              </h2>
+              {data.trend.length ? (
+                <ul>
+                  {data.trend.map(({ date, count }) => (
+                    <li key={date}>
+                      <bdi>{date}</bdi>{" "}
+                      <meter
+                        min="0"
+                        max={Math.max(...data.trend.map((row) => row.count))}
+                        value={count}
+                        aria-label={date}
+                      />{" "}
+                      {count}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>
+                  {t(
+                    "No recorded results in the last seven days.",
+                    "لا نتائج مسجّلة في الأيام السبعة الماضية.",
+                  )}
+                </p>
               )}
             </section>
           )}
