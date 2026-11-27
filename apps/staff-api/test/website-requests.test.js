@@ -807,3 +807,48 @@ test("A Staff move keeps the original website reference pointed at the replaceme
     1,
   );
 });
+
+test("An assistant-reviewed move records the authenticated confirmer", async () => {
+  await a.save("sessions", {
+    id: "session:assistant-move",
+    scopeId: "clinic:synthetic",
+    professionalId: a.profile.id,
+    weekday: 1,
+    startTime: "13:00",
+    endTime: "14:00",
+    capacity: 1,
+    status: "active",
+    appointmentRequired: false,
+  });
+  good(await a.publish(date));
+  const { request } = await linked("Assistantmove");
+  const original = good(await post("confirm", await confirmation(request))).request;
+  const staff = (action, body) =>
+    f.request("/bookings/" + action, {
+      method: "POST",
+      token: admin.token,
+      body,
+    });
+  const target = good(await staff("sessions", { date })).sessions.find(
+    (entry) => entry.sourceSessionId === "session:assistant-move",
+  );
+  const input = {
+    bookingId: original.bookingId,
+    date,
+    scopeId: target.scopeId,
+    sourceSessionId: target.sourceSessionId,
+    idempotencyKey: randomUUID(),
+    publicReason: "other",
+  };
+  assert.equal((await staff("reschedule-assistant", input)).status, 400);
+  const approved = { ...input, sessionVersion: target.version };
+  const moved = good(await staff("reschedule-assistant", approved));
+  assert.equal(good(await staff("reschedule-assistant", approved)).replayed, true);
+  const change = await f.db.collection("booking_changes").findOne({
+    bookingId: moved.booking.id,
+    action: "rescheduled",
+  });
+  assert.ok(change.actorId);
+  assert.equal(change.source, "staff_ai");
+  assert.equal(change.confirmedBy, change.actorId);
+});
