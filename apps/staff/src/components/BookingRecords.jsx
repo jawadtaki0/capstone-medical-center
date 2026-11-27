@@ -1,5 +1,7 @@
 import { REQUEST_REASONS } from "../../../../shared/website-request-contract.mjs";
 import { useEffect, useId, useRef, useState } from "react";
+import AssistantChange from "./AssistantChange.jsx";
+import { centerToday } from "../lib/operations.js";
 import OperationalDialog from "./OperationalDialog.jsx";
 import { isAccessError } from "../lib/staffManagement.js";
 import { BookingNoticeButton } from "./RequestNoticeDialog.jsx";
@@ -21,6 +23,8 @@ export default function BookingRecords({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [target, setTarget] = useState(null),
+    [moving, setMoving] = useState(null),
+    [movingBusy, setMovingBusy] = useState(false),
     [reason, setReason] = useState(""),
     [publicReason, setPublicReason] = useState("");
   async function load(cursor) {
@@ -106,7 +110,7 @@ export default function BookingRecords({
         <p className="staff-help">
           Review the affected date, professional and session before publishing.
           Schedule managers can view their clinic’s bookings; cancellation
-          requires Admin or an explicitly assigned Receptionist. No booking is
+          requires Admin or explicitly assigned Clinic staff. No booking is
           moved or cancelled automatically.
         </p>
       )}
@@ -170,6 +174,21 @@ export default function BookingRecords({
                 Cancel booking {b.bookingNumber}
               </button>
             )}
+            {!affected &&
+              b.status === "confirmed" &&
+              (b.canCancel ?? result.canCancel) && (
+                <button
+                  type="button"
+                  className="staff-button"
+                  disabled={busy}
+                  onClick={() => {
+                    setNotice("");
+                    setMoving(b);
+                  }}
+                >
+                  Reschedule booking {b.bookingNumber}
+                </button>
+              )}
           </li>
         ))}
       </ul>
@@ -182,6 +201,30 @@ export default function BookingRecords({
         >
           Next bookings
         </button>
+      )}
+      {moving && (
+        <OperationalDialog
+          titleId={`${id}-move`}
+          busy={movingBusy}
+          onClose={() => setMoving(null)}
+        >
+          <h2 id={`${id}-move`}>Reschedule {moving.bookingNumber}</h2>
+          <AssistantChange
+            api={api}
+            type="reschedule"
+            initialBooking={moving}
+            today={centerToday()}
+            prefill={{}}
+            language="en"
+            onError={onError}
+            onBusyChange={setMovingBusy}
+            onDone={(message) => {
+              setNotice(message);
+              void load();
+              onResolved?.();
+            }}
+          />
+        </OperationalDialog>
       )}
       {target && (
         <OperationalDialog

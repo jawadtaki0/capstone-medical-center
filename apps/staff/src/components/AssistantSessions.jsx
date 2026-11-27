@@ -13,6 +13,8 @@ export default function AssistantSessions({
   initialProfessional = "",
   autoLoad,
   excludeId,
+  permittedSpecialty,
+  originalProfessional,
   selected,
   onSelect,
   onError,
@@ -25,14 +27,18 @@ export default function AssistantSessions({
     [professional, setProfessional] = useState(initialProfessional),
     [alternatives, setAlternatives] = useState(null);
 
+  const permitted = (s) =>
+    s.id !== excludeId &&
+    (!originalProfessional ||
+      s.professionalId === originalProfessional ||
+      (permittedSpecialty && s.specialty === permittedSpecialty));
+
   async function load() {
     onSelect(null);
     setAlternatives(null);
     const result = await run(() => api.bookingSessions({ date }));
     if (result)
-      setSessions(
-        result.sessions.filter((s) => s.canBook && s.id !== excludeId),
-      );
+      setSessions(result.sessions.filter((s) => s.canBook && permitted(s)));
   }
   useEffect(() => {
     if (autoLoad) load();
@@ -48,7 +54,7 @@ export default function AssistantSessions({
     if (result)
       setAlternatives({
         ...result,
-        sessions: result.sessions.filter((s) => s.id !== excludeId),
+        sessions: result.sessions.filter(permitted),
         session,
         specialty,
       });

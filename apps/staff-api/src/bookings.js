@@ -59,6 +59,7 @@ const dto = (b) =>
       "scopeId",
       "professionalId",
       "professionalName",
+      "specialty",
       "date",
       "startTime",
       "endTime",
@@ -284,6 +285,7 @@ export function createBookingService({
       scopeId: s.scopeId,
       professionalId: s.professionalId,
       professionalName: s.professionalName,
+      specialty: s.specialty,
       date: s.date,
       startTime: s.startTime,
       endTime: s.endTime,
@@ -626,6 +628,21 @@ export function createBookingService({
         if (!p)
           throw fail("patient_missing", "Select an existing patient.", 404);
         const s = selected(a, input, at);
+        const specialty =
+          old.specialty ??
+          resolveBookingSessions(a.events, a, old.date).find(
+            (session) =>
+              session.id === old.datedSessionId &&
+              session.professionalId === old.professionalId,
+          )?.specialty;
+        if (
+          s.professionalId !== old.professionalId &&
+          (!specialty || specialty !== s.specialty)
+        )
+          throw fail(
+            "booking_specialty",
+            "Choose a clinician in the same specialty.",
+          );
         if (s.id === old.datedSessionId)
           throw fail("booking_input", "Choose a different session.", 400);
         if (input.sessionVersion !== s.version)
@@ -633,14 +650,6 @@ export function createBookingService({
             "booking_stale",
             "The session or patient limit changed. Review availability again.",
           );
-        await release(
-          session,
-          context,
-          old,
-          `Rescheduled to ${s.date} ${s.startTime}`,
-          input,
-          at,
-        );
         const b = await admit(
           session,
           context,
@@ -650,6 +659,38 @@ export function createBookingService({
           at,
           requestDigest,
           old,
+        );
+        await release(
+          session,
+          context,
+          old,
+          `Rescheduled to ${s.date} ${s.startTime}`,
+          input,
+          at,
+        );
+        const appointment = (booking) => ({
+          bookingId: booking._id,
+          bookingNumber: booking.bookingNumber,
+          scopeId: booking.scopeId,
+          professionalId: booking.professionalId,
+          professionalName: booking.professionalName,
+          date: booking.date,
+          startTime: booking.startTime,
+          endTime: booking.endTime,
+        });
+        await db.collection("booking_changes").insertOne(
+          {
+            _id: `reschedule:${b._id}`,
+            bookingId: b._id,
+            patientId: b.patientId,
+            actorId: context.account._id,
+            action: "rescheduled",
+            source: "staff_app",
+            occurredAt: at,
+            previous: appointment(old),
+            current: appointment(b),
+          },
+          { session },
         );
         return { booking: dto(b), previous: dto(old) };
       }),
