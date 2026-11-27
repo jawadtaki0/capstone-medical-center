@@ -89,3 +89,63 @@ test("Durable queue admits one active change, retries the same ID and replays ol
     await f.close();
   }
 });
+
+test("Offline expiry records one email and remains replayable as a WhatsApp draft on reconnect", async () => {
+  const { createRescheduleBinding } = await import(
+    "../../api/src/reschedule-binding.js"
+  );
+  const f = await createSecurityFixture({
+    collectionPrefix:
+      "closeout_review_" + randomUUID().replaceAll("-", "") + "_",
+  });
+  try {
+    const captured = [];
+    const clock = () => new Date("2026-11-27T08:00:00Z");
+    const binding = await createRescheduleBinding(f.db, f.client, {
+      clock,
+      deliver: async (draft) => captured.push(draft),
+    });
+    const bookingId = "d".repeat(64);
+    await f.db
+      .collection("website_requests")
+      .insertOne({
+        _id: bookingId,
+        owner: { accountId: "demo", profileId: "child" },
+        language: "en",
+      });
+    await f.db
+      .collection("patient_accounts")
+      .insertOne({
+        _id: "demo",
+        email: "fixture@example.invalid",
+        emailVerifiedAt: clock(),
+        profiles: [{ id: "child", relationship: "child" }],
+      });
+    const id = randomUUID();
+    await binding.rescheduleQueue.submit({
+      id,
+      bookingId,
+      expectedVersion: 1,
+      original: { date: "2026-11-27" },
+      destination: { date: "2026-11-28" },
+      channel: "account",
+      expiresAt: new Date(+clock() - 1),
+    });
+    await binding.rescheduleQueue.expireQueued();
+    await binding.rescheduleQueue.expireQueued();
+    assert.equal(captured.length, 1);
+    assert.equal(
+      (await binding.rescheduleQueue.get(bookingId, id)).reason,
+      "expired",
+    );
+    assert.equal((await binding.rescheduleQueue.dispatchNext()).id, id);
+    await binding.rescheduleQueue.finish({
+      id,
+      status: "rejected",
+      reason: "expired",
+    });
+    assert.equal(await binding.rescheduleQueue.dispatchNext(), null);
+  } finally {
+    await f.close();
+  }
+});
