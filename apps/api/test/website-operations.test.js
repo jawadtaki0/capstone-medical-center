@@ -62,3 +62,46 @@ test("Website Operations exposes queue metrics only to a current Staff Admin acc
   );
   assert.equal(JSON.stringify(allowed.body).includes("patientName"), false);
 });
+
+test("Operations suppresses private outcome fields and reports only observed health", async () => {
+  const now = Date.UTC(2026, 10, 27, 10);
+  const enrollment = { installation: "fixture", key: randomBytes(32) };
+  const response = {
+    json(body) {
+      this.body = body;
+    },
+  };
+  const totals = [
+    { status: "committed", count: 3, recordId: "hidden-fixture" },
+  ];
+  const recent = [
+    { status: "committed", completedAt: new Date(now), name: "hidden-fixture" },
+  ];
+  const authorization =
+    "Bearer " + issueOperationsAccess(["Admin"], enrollment, now);
+  const read = (input) =>
+    websiteOperationsHandler(
+      enrollment,
+      async () => ({
+        count: 2,
+        oldest: new Date(now - 11 * 60_000),
+        staff: "offline",
+        durationMs: 800_000,
+        totals,
+        recent,
+        ...input,
+      }),
+      () => now,
+    )({ headers: { authorization } }, response);
+  await read({});
+  assert.deepEqual(response.body.health, {
+    email: "unknown",
+    staffSync: "delayed",
+  });
+  await read({ emailFailures: 3, lastSuccessfulAt: new Date(now - 5_000) });
+  assert.deepEqual(response.body.health, {
+    email: "alert",
+    staffSync: "observed",
+  });
+  assert.equal(JSON.stringify(response.body).includes("hidden-fixture"), false);
+});
