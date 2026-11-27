@@ -1103,10 +1103,11 @@ export function createPublicIntake({
           },
           { session },
         );
-        if (move) await recordStaffMoveEmail?.(r, event, session);
+        if (move || event.status === "cancelled")
+          await recordStaffMoveEmail?.(r, event, session);
         return { accepted: true, sequence: event.sequence, digest: claimed };
       });
-      if (move && accepted.accepted)
+      if ((move || event.status === "cancelled") && accepted.accepted)
         void sendRescheduleOutcome?.(
           `staff:${event.requestId}:${event.sequence}`,
         ).catch(() => {});

@@ -3,6 +3,23 @@ export function patientRescheduleMessage(
   language,
 ) {
   const message = (ar) => {
+    if (status === "cancelled") {
+      const subject = ar
+        ? "ألغى موظفو سيدر موعدك"
+        : "Cedar staff cancelled your appointment";
+      return {
+        subject,
+        text: [
+          subject,
+          ar
+            ? "تواصل مع استقبال سيدر للمساعدة."
+            : "Contact Cedar Reception for help.",
+          contact,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    }
     const time = ({ date, startTime, endTime }) =>
       `${date} · ${startTime}–${endTime}`;
     const subject =

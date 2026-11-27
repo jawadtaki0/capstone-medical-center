@@ -10,6 +10,7 @@ export function createRescheduleQueue({
   clock = () => new Date(),
   transact,
   onOutcome,
+  onExpiry,
 }) {
   const requests = db.collection("reschedule_requests");
   const connection = () => db.collection("website_request_state");
@@ -99,23 +100,57 @@ export function createRescheduleQueue({
       return row ? publicJob(row) : null;
     },
     async expireQueued() {
-      await requests.updateMany(
-        { status: "queued", expiresAt: { $lt: clock() } },
-        {
-          $set: {
+      const cutoff = clock();
+      const expired = { status: "queued", expiresAt: { $lt: cutoff } };
+      const ids = await requests
+        .find(expired, { projection: { _id: 1 } })
+        .sort(order)
+        .limit(25)
+        .toArray();
+      for (const { _id } of ids) {
+        const apply = async (session) => {
+          const row = await requests.findOne({ _id, ...expired }, { session });
+          if (!row) return false;
+          const fields = {
             status: "rejected",
             reason: "expired",
             active: false,
-            completedAt: clock(),
-          },
-        },
-      );
+            completedAt: cutoff,
+            staffNoticePending: true,
+          };
+          if (onOutcome) await onOutcome(row, fields, session);
+          return (
+            (
+              await requests.updateOne(
+                { _id, ...expired },
+                { $set: fields },
+                { session },
+              )
+            ).matchedCount === 1
+          );
+        };
+        if (await (transact ? transact(apply) : apply())) await onExpiry?.(_id);
+      }
     },
     async dispatchNext() {
       await this.expireQueued();
       const row = await requests.findOneAndUpdate(
-        { ...active, status: { $in: pending } },
-        { $set: { status: "in_flight", dispatchedAt: clock() } },
+        {
+          $or: [
+            { ...active, status: { $in: pending } },
+            { staffNoticePending: true },
+          ],
+        },
+        [
+          {
+            $set: {
+              status: {
+                $cond: ["$staffNoticePending", "rejected", "in_flight"],
+              },
+              dispatchedAt: clock(),
+            },
+          },
+        ],
         { sort: order, returnDocument: "after" },
       );
       return row ? publicJob(row) : null;
@@ -126,6 +161,16 @@ export function createRescheduleQueue({
       const apply = async (session) => {
         const options = { session };
         const current = await requests.findOne({ _id: outcome.id }, options);
+        if (current?.staffNoticePending) {
+          if (outcome.status !== "rejected" || outcome.reason !== "expired")
+            throw Error("Invalid expiry receipt");
+          await requests.updateOne(
+            { _id: outcome.id, staffNoticePending: true },
+            { $unset: { staffNoticePending: "" } },
+            options,
+          );
+          return false;
+        }
         if (!current || current.status !== "in_flight") return false;
         const fields = {
           status: outcome.status,

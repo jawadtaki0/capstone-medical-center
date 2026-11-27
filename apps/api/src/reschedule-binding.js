@@ -7,10 +7,12 @@ import { beirutEnd } from "../../../shared/website-request-contract.mjs";
 export async function createRescheduleBinding(
   db,
   client,
-  { deliver, contact } = {},
+  { deliver, contact, clock } = {},
 ) {
   const rescheduleQueue = createRescheduleQueue({
     db,
+    clock,
+    onExpiry: sendOutcome,
     transact: (action) => requestTransaction(client, action),
     onOutcome: async (job, outcome, session) => {
       const requests = db.collection("website_requests");
@@ -86,7 +88,10 @@ export async function createRescheduleBinding(
           );
           await deliver({
             to: account.email,
-            purpose: "booking-reschedule",
+            purpose:
+              job.status === "cancelled"
+                ? "booking-cancellation"
+                : "booking-reschedule",
             subject,
             message: text,
           });
@@ -116,12 +121,12 @@ export async function createRescheduleBinding(
   return {
     async recordStaffMoveEmail(row, event, session) {
       if (!deliver || !row.owner) return;
-      const { original, destination } = event.move;
+      const { original, destination } = event.move ?? {};
       await jobs.insertOne(
         {
           _id: `staff:${row._id}:${event.sequence}`,
           noticeRequestId: row._id,
-          status: "committed",
+          status: event.move ? "committed" : "cancelled",
           initiatedBy: "staff",
           original,
           destination,
