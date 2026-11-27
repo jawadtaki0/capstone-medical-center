@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 const names = [
   "operationalSummary",
+  "operationsAccess",
+  "activityHistory",
   "viewOperationalActivity",
   "websiteRequests",
   "openPatientPhoneWhatsApp",

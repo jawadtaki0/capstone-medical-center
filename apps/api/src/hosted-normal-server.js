@@ -21,6 +21,7 @@ export async function startHostedNormalServer({
   const application = createHostedNormalApplication({
     config,
     rescheduleEnabled: Boolean(enrollment),
+    operationsEnrollment: enrollment,
     sourceReader: createNormalSource(environment, config),
     ...loadHostedPatientAccounts(environment),
   });

@@ -1,3 +1,4 @@
+import ActivityPage from "../features/activity/ActivityPage.jsx";
 import WebsiteRequests from "./WebsiteRequests.jsx";
 import RequestScreenBoundary from "./RequestScreenBoundary.jsx";
 import BookingPanel from "./BookingPanel.jsx";
@@ -218,6 +219,7 @@ export default function Workspace({
           ["today", "Today"],
           ["assistant", "AI Assistant"],
           ["profile", "My Profile"],
+          ["activity", "Activity & History"],
           ...(capabilities.requests ? [["requests", "Website requests"]] : []),
           ...(patientsAllowed ? [["patients", "Patients"]] : []),
           ...(bookingsAllowed ? [["bookings", "Bookings"]] : []),
@@ -346,6 +348,9 @@ export default function Workspace({
               Continue session
             </button>
           </div>
+        )}
+        {view === "activity" && (
+          <ActivityPage api={api} admin={roles.includes("Admin")} />
         )}
         {view === "requests" && capabilities.requests ? (
           <RequestScreenBoundary>

@@ -1,3 +1,4 @@
+import { websiteOperationsHandler } from "./website-operations.js";
 import { MongoClient } from "mongodb";
 import { isIP } from "node:net";
 import { createHmac } from "node:crypto";
@@ -122,6 +123,7 @@ export function createHostedNormalApplication({
   labReportDelivery,
   phoneKey,
   rescheduleEnabled = false,
+  operationsEnrollment,
 } = {}) {
   validateHostedNormalConfig(config);
   const accountsEnabled =
@@ -221,6 +223,36 @@ export function createHostedNormalApplication({
     runtime,
     sourceReader,
     accountsEnabled,
+    operations:
+      operationsEnrollment &&
+      ((current) =>
+        websiteOperationsHandler(operationsEnrollment, async () => {
+          const binding = current();
+          const status = await binding.rescheduleDispatcher.status();
+          const jobs = binding.db.collection("reschedule_requests");
+          const window = new Date(Date.now() - 7 * 86400000);
+          const totals = await jobs
+            .aggregate([
+              {
+                $match: {
+                  completedAt: { $gte: window },
+                  status: { $in: ["committed", "rejected", "cancelled"] },
+                },
+              },
+              { $group: { _id: "$status", count: { $sum: 1 } } },
+              { $project: { _id: 0, status: "$_id", count: 1 } },
+            ])
+            .toArray();
+          const recent = await jobs
+            .find(
+              { completedAt: { $exists: true } },
+              { projection: { _id: 0, status: 1, completedAt: 1 } },
+            )
+            .sort({ completedAt: -1 })
+            .limit(20)
+            .toArray();
+          return { ...status, totals, recent };
+        })),
     validateConfig: validateHostedNormalConfig,
     failureMessage:
       "The capstone server may be waking or temporarily unavailable. Please retry; no booking is confirmed.",

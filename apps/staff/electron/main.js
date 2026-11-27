@@ -97,6 +97,16 @@ function validatePayload(name, payload) {
   }
   const fields = {
     operationalSummary: [],
+    operationsAccess: [],
+    activityHistory: [
+      "query",
+      "source",
+      "action",
+      "range",
+      "recordId",
+      "csv",
+      "reveal",
+    ],
     viewOperationalActivity: ["eventId"],
     openRequestWhatsApp: ["noticeId"],
     openStaffPhoneWhatsApp: ["accountId"],

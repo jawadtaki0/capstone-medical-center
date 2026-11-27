@@ -185,6 +185,16 @@ export function createApp({
     "/auth/logout",
     route((service, request) => service.logout(bearer(request))),
   );
+  app.post(
+    "/activity/history",
+    route((service, request) =>
+      service.activityHistory(bearer(request), request.body),
+    ),
+  );
+  app.post(
+    "/operations/access",
+    route((service, request) => service.operationsAccess(bearer(request))),
+  );
   app.get(
     "/workspace",
     route((service, request) => service.workspace(bearer(request))),

@@ -1,0 +1,48 @@
+.cedar-ops {
+  --surface: #fff;
+  --ink: #0f2a3a;
+  --base: #f4f8fb;
+  --line: #e2eaf0;
+  background: var(--base);
+  color: var(--ink);
+  min-block-size: 100vh;
+  padding: clamp(1rem, 4vw, 4rem);
+}
+.cedar-ops[data-theme="dark"] {
+  --surface: #111f2a;
+  --ink: #e8f2f8;
+  --base: #0a141c;
+  --line: #22384a;
+  color-scheme: dark;
+}
+.cedar-ops header,
+.cedar-ops-buttons {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.cedar-ops :is(article, section, form) {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 1rem;
+  margin-block: 1rem;
+}
+.cedar-ops-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.cedar-ops strong {
+  font-size: 1.5rem;
+}
+.cedar-ops :is(button, input) {
+  min-block-size: 44px;
+  padding-inline: 0.7rem;
+}
+.cedar-ops :focus-visible {
+  outline: 3px solid #389ada;
+  outline-offset: 2px;
+}

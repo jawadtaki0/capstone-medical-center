@@ -1,0 +1,166 @@
+export function activityScope(roles, grants) {
+  const admin = roles.includes("Admin");
+  return {
+    admin,
+    clinics: roles.some((role) =>
+      ["Receptionist", "Clinic Admin"].includes(role),
+    )
+      ? grants.filter((id) => id.startsWith("clinic:"))
+      : [],
+    lab: admin || roles.includes("Lab Admin"),
+  };
+}
+
+function row(entry) {
+  return [
+    entry.recordId,
+    entry.type,
+    entry.action,
+    entry.source,
+    entry.actor,
+    entry.at,
+  ];
+}
+export function activityCsv(items) {
+  const encode = (value) => {
+    const text = String(value ?? "");
+    return (
+      '"' +
+      (/^[\s\u0000-\u001f]*[=+@-]|^[\t\r\n]/.test(text) ? "'" : "") +
+      text.replaceAll('"', '""') +
+      '"'
+    );
+  };
+  return [
+    [
+      "Record",
+      "Type",
+      "Action",
+      "Source",
+      "Actor",
+      "Beirut activity (UTC timestamp)",
+    ],
+    ...items.map(row),
+  ]
+    .map((cells) => cells.map(encode).join(","))
+    .join("\r\n");
+}
+
+export async function readActivity(db, session, account, input) {
+  const { recordId, query = "", source, action, range } = input;
+  const grant = await db
+    .collection("operational_grants")
+    .findOne({ _id: account._id }, { session });
+  const scope = activityScope(account.roles, grant?.scopeIds ?? []);
+  const filter = scope.admin ? {} : { scopeId: { $in: scope.clinics } };
+  const bookings = await db
+    .collection("bookings")
+    .find(
+      { ...filter, ...(recordId ? { _id: recordId } : {}) },
+      { session, projection: { bookingNumber: 1, patientName: 1 } },
+    )
+    .sort({ ordinal: -1 })
+    .limit(100)
+    .toArray();
+  const byId = new Map(bookings.map((booking) => [booking._id, booking]));
+  const changes = await db
+    .collection("booking_changes")
+    .find(
+      { bookingId: { $in: [...byId.keys()] } },
+      {
+        session,
+        projection: {
+          bookingId: 1,
+          actorId: 1,
+          action: 1,
+          source: 1,
+          occurredAt: 1,
+          previous: 1,
+          current: 1,
+        },
+      },
+    )
+    .sort({ occurredAt: -1 })
+    .limit(250)
+    .toArray();
+  const mask = (name) =>
+    name
+      ?.split(/\s+/)
+      .map((word) => word.slice(0, 1) + "•••••")
+      .join(" ");
+  const items = changes.map((entry) => {
+    const booking = byId.get(entry.bookingId);
+    const slot = (value) =>
+      value &&
+      [value.date, value.startTime, value.endTime, value.professionalName].join(
+        " · ",
+      );
+    return {
+      id: entry._id,
+      recordId: entry.bookingId,
+      reference: booking.bookingNumber,
+      type: "booking",
+      patientDisplay: scope.admin
+        ? mask(booking.patientName)
+        : booking.patientName,
+      actor: entry.actorId,
+      action: entry.action,
+      source: entry.source ?? (entry.actorId ? "staff_app" : "system"),
+      at: entry.occurredAt,
+      before: slot(entry.previous),
+      after: slot(entry.current),
+    };
+  });
+  if (scope.lab) {
+    const orders = await db
+      .collection("lab_orders")
+      .find(recordId ? { _id: recordId } : {}, {
+        session,
+        projection: { history: 1, patientName: 1 },
+      })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
+    for (const order of orders)
+      for (const [index, event] of (order.history ?? []).entries()) {
+        if (!event.at || !event.action) continue;
+        items.push({
+          id: order._id + ":" + index,
+          recordId: order._id,
+          reference: "LAB-" + order._id,
+          type: "lab_order",
+          patientDisplay: scope.admin
+            ? mask(order.patientName)
+            : order.patientName,
+          actor: event.actor ?? null,
+          action: event.action,
+          source: event.actor ? "staff_app" : "system",
+          at: event.at,
+        });
+      }
+  }
+  const q = query.trim().toLowerCase();
+  const beirutDay = (date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(date);
+  const today = beirutDay(new Date());
+  const recent = +new Date() - 7 * 86400000;
+  return items
+    .filter(
+      (item) =>
+        (!source || item.source === source) &&
+        (!action || item.action === action) &&
+        (range === "today"
+          ? beirutDay(new Date(item.at)) === today
+          : range === "7d"
+            ? +new Date(item.at) >= recent
+            : true) &&
+        (!q ||
+          [item.reference, item.actor, item.patientDisplay].some((value) =>
+            String(value ?? "")
+              .toLowerCase()
+              .includes(q),
+          )),
+    )
+    .sort((a, b) => +new Date(b.at) - +new Date(a.at))
+    .slice(0, 100);
+}

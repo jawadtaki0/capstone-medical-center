@@ -1,4 +1,5 @@
 import express from "express";
+import cors from "cors";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { MongoClient } from "mongodb";
 import { createApp } from "./app.js";
@@ -182,6 +183,7 @@ export function createHostedApp({
   sourceReader,
   validateConfig,
   accountsEnabled = false,
+  operations,
   failureMessage = "The synthetic review service is temporarily unavailable. Please retry; no booking is confirmed.",
 } = {}) {
   validateConfig(config);
@@ -293,6 +295,10 @@ export function createHostedApp({
       });
     }
   });
+  if (operations) {
+    app.use("/api/admin/operations", cors({ origin: clientOrigin }));
+    app.get("/api/admin/operations", operations(current));
+  }
   app.use(inner);
   app.use((_error, _request, response, next) => {
     if (response.headersSent) return next(_error);

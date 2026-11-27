@@ -1,3 +1,6 @@
+import { readActivity, activityCsv } from "./activity-history.js";
+import { issueOperationsAccess } from "../../../shared/operations-access.mjs";
+import { rescheduleEnrollment } from "../../../shared/reschedule-connection.mjs";
 import { createWebsiteRequestService } from "./website-requests.js";
 import { createOperationalSummaryService } from "./operational-summary.js";
 import {
@@ -1736,6 +1739,108 @@ export function createAuthService({
         );
         await audit(session, "sign_out", account._id);
         return { signedOut: true };
+      });
+    },
+    async activityHistory(token, input) {
+      return transaction(async (session) => {
+        const context = await authenticated(session, token, now());
+        if (context.failure) return context;
+        const { account } = context;
+        if (
+          !input ||
+          Object.keys(input).some(
+            (key) =>
+              ![
+                "query",
+                "source",
+                "action",
+                "range",
+                "recordId",
+                "csv",
+                "reveal",
+              ].includes(key),
+          ) ||
+          ["query", "source", "action", "range", "recordId"].some(
+            (key) =>
+              input[key] !== undefined &&
+              (typeof input[key] !== "string" || input[key].length > 120),
+          )
+        )
+          throw new StaffError(
+            "activity_input",
+            "Invalid activity filters.",
+            400,
+          );
+        const admin = account.roles.includes("Admin");
+        if ((input.csv || input.reveal) && !admin)
+          throw new StaffError(
+            "permission_denied",
+            "Administrator access required.",
+            403,
+          );
+        if (input.reveal) {
+          if (!input.recordId)
+            throw new StaffError("activity_input", "Choose a record.", 400);
+          const record =
+            (await db
+              .collection("bookings")
+              .findOne(
+                { _id: input.recordId },
+                { session, projection: { patientName: 1 } },
+              )) ??
+            (await db
+              .collection("lab_orders")
+              .findOne(
+                { _id: input.recordId },
+                { session, projection: { patientName: 1 } },
+              ));
+          if (!record)
+            throw new StaffError(
+              "activity_missing",
+              "Record unavailable.",
+              404,
+            );
+          await audit(
+            session,
+            "activity_name_revealed",
+            account._id,
+            "success",
+            input.recordId,
+          );
+          return { display: record.patientName };
+        }
+        const items = await readActivity(db, session, account, input);
+        if (input.csv) {
+          await audit(session, "activity_exported", account._id);
+          return { csv: activityCsv(items) };
+        }
+        return { items };
+      });
+    },
+    async operationsAccess(token) {
+      return transaction(async (session) => {
+        const context = await authenticated(session, token, now());
+        if (context.failure) return context;
+        if (!context.account.roles.includes("Admin"))
+          throw new StaffError(
+            "permission_denied",
+            "Administrator access required.",
+            403,
+          );
+        const enrollment = rescheduleEnrollment(process.env);
+        if (!enrollment)
+          throw new StaffError(
+            "operations_unavailable",
+            "Website Operations is not configured.",
+            503,
+          );
+        const access = issueOperationsAccess(
+          context.account.roles,
+          enrollment,
+          +now(),
+        );
+        await audit(session, "website_operations_access", context.account._id);
+        return { access };
       });
     },
     async workspace(token) {
