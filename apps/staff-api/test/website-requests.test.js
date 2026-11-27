@@ -40,7 +40,11 @@ const good = (r) => {
 const post = (action, body, token = admin.token) =>
   f.request(`/website-requests/${action}`, { method: "POST", token, body });
 before(async () => {
-  f = await createSecurityFixture({ requestIntegration: config });
+  f = await createSecurityFixture({
+    requestIntegration: config,
+    collectionPrefix:
+      "closeout_review_" + randomUUID().replaceAll("-", "") + "_",
+  });
   await ensureIntakeIndexes(f.db);
   await ensureRequestIndexes(f.db);
 });
@@ -725,8 +729,9 @@ test("patient intake, notes and booking references never enter public snapshot d
       notes: "PRIVATE REQUEST NOTE",
     }),
   );
-  const { buildDelivery } =
-    await import("../../../shared/publication-contract.mjs");
+  const { buildDelivery } = await import(
+    "../../../shared/publication-contract.mjs"
+  );
   const state = await f.db
     .collection("operational_state")
     .findOne({ _id: "working" });
@@ -744,4 +749,60 @@ test("patient intake, notes and booking references never enter public snapshot d
     "PRIVATE REQUEST NOTE",
   ])
     assert.equal(json.includes(value), false);
+});
+
+test("A Staff move keeps the original website reference pointed at the replacement", async () => {
+  await a.save("sessions", {
+    id: "session:linked-move",
+    scopeId: "clinic:synthetic",
+    professionalId: a.profile.id,
+    weekday: 1,
+    startTime: "11:30",
+    endTime: "12:30",
+    capacity: 2,
+    status: "active",
+    appointmentRequired: false,
+  });
+  good(await a.publish(date));
+  const { receipt, request } = await linked("Linkedmove");
+  const original = good(
+    await post("confirm", await confirmation(request)),
+  ).request;
+  good(await post("refresh", {}));
+  const staff = (action, body) =>
+    f.request("/bookings/" + action, {
+      method: "POST",
+      token: admin.token,
+      body,
+    });
+  const target = good(await staff("sessions", { date })).sessions.find(
+    (s) => s.sourceSessionId === "session:linked-move",
+  );
+  const moved = good(
+    await staff("reschedule", {
+      bookingId: original.bookingId,
+      date,
+      scopeId: target.scopeId,
+      sourceSessionId: target.sourceSessionId,
+      sessionVersion: target.version,
+      idempotencyKey: randomUUID(),
+      publicReason: "other",
+    }),
+  );
+  good(await post("refresh", {}));
+  good(await post("refresh", {}));
+  const actual = await api.track(receipt.trackingToken, "synthetic-check");
+  assert.equal(actual.reference, receipt.reference);
+  assert.equal(actual.status, "confirmed");
+  assert.equal(actual.startTime, "11:30");
+  assert.equal(actual.bookingReference, moved.booking.bookingNumber);
+  assert.equal(
+    await f.db
+      .collection("website_request_notices")
+      .countDocuments({
+        requestId: receipt.requestId,
+        kind: "reschedule_result",
+      }),
+    1,
+  );
 });
