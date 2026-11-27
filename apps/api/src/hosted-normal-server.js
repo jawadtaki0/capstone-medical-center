@@ -33,6 +33,7 @@ export async function startHostedNormalServer({
     await application.close();
     throw Error("Hosted capstone startup failed.");
   }
+  if (enrollment) void application.rescheduleDispatcher().catch(() => {});
   const relay =
     enrollment &&
     attachRescheduleSocket(server, {

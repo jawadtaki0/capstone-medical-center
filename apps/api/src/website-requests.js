@@ -506,7 +506,7 @@ export function createPublicIntake({
       { returnDocument: "after" },
     );
     if (!row) return;
-    let state = "failed";
+    let state = "skipped";
     try {
       const account = await db.collection("patient_accounts").findOne({
         _id: row.owner.accountId,
@@ -537,10 +537,21 @@ export function createPublicIntake({
         });
         state = "sent";
       }
+    } catch (error) {
+      state =
+        /^http_4[0-9]{2}$/.test(error.deliveryReason ?? "") &&
+        error.deliveryReason !== "http_408"
+          ? "failed"
+          : "unknown";
     } finally {
       await requests.updateOne(
         { _id: row._id, cancellationEmailState: "sending" },
-        { $set: { cancellationEmailState: state } },
+        {
+          $set: {
+            cancellationEmailState: state,
+            cancellationEmailCompletedAt: clock(),
+          },
+        },
       );
     }
   }

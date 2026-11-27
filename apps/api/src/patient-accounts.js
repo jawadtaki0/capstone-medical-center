@@ -615,6 +615,7 @@ export function patientAccountRouter({
         _id: link.digest,
         expiresAt: link.expiresAt,
         email: to,
+        preferredLanguage: body.language === "ar" ? "ar" : "en",
         pendingPhone,
         profile: { ...record, relationship: body.relationship },
       });
@@ -655,6 +656,9 @@ export function patientAccountRouter({
           {
             email: signup.email,
             username,
+            ...(signup.preferredLanguage && {
+              preferredLanguage: signup.preferredLanguage,
+            }),
             ...(signup.pendingPhone
               ? { pendingPhone: signup.pendingPhone }
               : {}),

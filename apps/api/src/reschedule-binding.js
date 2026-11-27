@@ -99,13 +99,15 @@ export async function createRescheduleBinding(
         }
       }
     } catch (error) {
-      state = /^http_4[0-9]{2}$/.test(error.deliveryReason ?? "")
-        ? "failed"
-        : "unknown";
+      state =
+        /^http_4[0-9]{2}$/.test(error.deliveryReason ?? "") &&
+        error.deliveryReason !== "http_408"
+          ? "failed"
+          : "unknown";
     }
     await jobs.updateOne(
       { _id: id, emailState: "sending" },
-      { $set: { emailState: state } },
+      { $set: { emailState: state, emailCompletedAt: new Date() } },
     );
   }
   async function recoverMail() {
@@ -118,14 +120,23 @@ export async function createRescheduleBinding(
     for (const job of pending) await sendOutcome(job._id);
   }
   await rescheduleQueue.ensureIndexes();
+  const dispatcher = createRescheduleDispatcher(
+    rescheduleQueue,
+    clock,
+    sendOutcome,
+    recoverMail,
+  );
+  await dispatcher.wake();
+  void recoverMail().catch(() => {});
   return {
     async recordStaffMoveEmail(row, event, session) {
       if (!deliver || !row.owner) return;
-      const { original, destination } = event.move ?? {};
+      const { original = row.selection, destination } = event.move ?? {};
       await jobs.insertOne(
         {
           _id: `staff:${row._id}:${event.sequence}`,
           noticeRequestId: row._id,
+          staffOutcome: true,
           status: event.move ? "committed" : "cancelled",
           initiatedBy: "staff",
           original,
@@ -138,11 +149,6 @@ export async function createRescheduleBinding(
     },
     sendRescheduleOutcome: sendOutcome,
     rescheduleQueue,
-    rescheduleDispatcher: createRescheduleDispatcher(
-      rescheduleQueue,
-      undefined,
-      sendOutcome,
-      recoverMail,
-    ),
+    rescheduleDispatcher: dispatcher,
   };
 }

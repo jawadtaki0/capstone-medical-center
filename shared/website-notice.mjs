@@ -31,7 +31,12 @@ export function websiteNoticeText(
 ) {
   if (status === "cancelled")
     return patientRescheduleMessage(
-      { status, initiatedBy: "staff", contact },
+      {
+        status,
+        initiatedBy: "staff",
+        contact,
+        original: { date, startTime, endTime, professional },
+      },
       language,
     ).text;
   if (status === "reschedule_result")

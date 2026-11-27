@@ -11,6 +11,9 @@ export function patientRescheduleMessage(
         subject,
         text: [
           subject,
+          original?.date && original?.startTime && original?.endTime
+            ? `${original.professional ?? ""} ${original.date} · ${original.startTime}–${original.endTime} (${ar ? "بتوقيت بيروت" : "Beirut time"})`.trim()
+            : null,
           ar
             ? "تواصل مع استقبال سيدر للمساعدة."
             : "Contact Cedar Reception for help.",

@@ -45,6 +45,7 @@ export function createRescheduleQueue({
       );
       await requests.createIndex({ active: 1, ...order });
       await requests.createIndex({ bookingId: 1, createdAt: -1 });
+      await requests.createIndex({ status: 1, expiresAt: 1 });
     },
     async submit(input, session) {
       const { id, ...rest } = input;
@@ -98,6 +99,13 @@ export function createRescheduleQueue({
         { sort: { createdAt: -1, _id: -1 }, session },
       );
       return row ? publicJob(row) : null;
+    },
+    async nextExpiry() {
+      const first = await requests.findOne(
+        { status: "queued" },
+        { sort: { expiresAt: 1 }, projection: { expiresAt: 1 } },
+      );
+      return first?.expiresAt ?? null;
     },
     async expireQueued() {
       const cutoff = clock();
@@ -176,6 +184,7 @@ export function createRescheduleQueue({
           status: outcome.status,
           active: false,
           completedAt: clock(),
+          staffOutcome: true,
           ...(outcome.status === "committed"
             ? { appointment: outcome.appointment }
             : { reason: outcome.reason }),

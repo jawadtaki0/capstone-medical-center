@@ -8,7 +8,26 @@ export function createRescheduleDispatcher(
     lastObserved = null,
     offlineSince = null,
     connectedAt = null;
-  let serial = Promise.resolve();
+  let serial = Promise.resolve(),
+    deadlineTimer,
+    closed = false;
+
+  async function armDeadline() {
+    clearTimeout(deadlineTimer);
+    if (closed) return;
+    const expiry = await queue.nextExpiry?.();
+    if (!expiry || closed) return;
+    const delay = Math.min(2_147_483_647, Math.max(1, +expiry - +clock() + 1));
+    deadlineTimer = setTimeout(() => {
+      void schedule(async () => {
+        if (closed) return;
+        await queue.expireQueued();
+        await dispatch(active);
+        await armDeadline();
+      }).catch(() => {});
+    }, delay);
+    deadlineTimer.unref?.();
+  }
   function schedule(action) {
     const work = serial.then(action);
     serial = work.catch(() => {});
@@ -24,7 +43,14 @@ export function createRescheduleDispatcher(
   }
   return {
     wake() {
-      return schedule(() => dispatch(active));
+      return schedule(async () => {
+        await dispatch(active);
+        await armDeadline();
+      });
+    },
+    close() {
+      closed = true;
+      clearTimeout(deadlineTimer);
     },
     async status() {
       const now = clock();
@@ -50,9 +76,10 @@ export function createRescheduleDispatcher(
       const observe = () => queue.observePresence?.(lastObserved, offlineSince);
       void schedule(observe).catch(() => {});
       return {
-        ready: schedule(() => {
+        ready: schedule(async () => {
           void onReconnect?.().catch(() => {});
-          return dispatch(connection);
+          await dispatch(connection);
+          await armDeadline();
         }),
         heartbeat() {
           if (active !== connection) return;
@@ -67,6 +94,7 @@ export function createRescheduleDispatcher(
               void onOutcome?.(outcome.id).catch(() => {});
             connection.inFlight = null;
             await dispatch(connection);
+            await armDeadline();
           });
         },
         close() {

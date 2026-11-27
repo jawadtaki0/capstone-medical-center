@@ -136,6 +136,7 @@ export function createHostedRuntime({
   async function invalidate() {
     const prior = client;
     generation++;
+    binding?.rescheduleDispatcher?.close();
     client = pending = binding = undefined;
     await prior?.close().catch(() => {});
   }
