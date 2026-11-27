@@ -157,6 +157,7 @@ export function createAuthService({
   publicationDeliveryBlocked = false,
   assistantMatcher = null,
   labEnabled = false,
+  operationsEnrollment,
 }) {
   if (!db || !client?.startSession || !vault?.encrypt || !vault?.decrypt)
     throw unavailable();
@@ -1871,7 +1872,12 @@ export function createAuthService({
             "Administrator access required.",
             403,
           );
-        const enrollment = rescheduleEnrollment(process.env);
+        const enrollment =
+          operationsEnrollment ??
+          (operationsEnrollment === undefined &&
+          db.databaseName === "capstone_staff_test"
+            ? rescheduleEnrollment(process.env)
+            : null);
         if (!enrollment)
           throw new StaffError(
             "operations_unavailable",

@@ -29,6 +29,7 @@ export function createApp({
   publicationDeliveryConfigured = false,
   publicationDeliveryBlocked = false,
   assistantMatcher = createMatcher(),
+  operationsEnrollment,
 } = {}) {
   const app = express();
   const labEnabled = Boolean(
@@ -52,6 +53,7 @@ export function createApp({
           publicationDeliveryBlocked,
           assistantMatcher,
           labEnabled,
+          operationsEnrollment,
         })
       : null;
   app.locals.processPatientReschedule = (command) =>
