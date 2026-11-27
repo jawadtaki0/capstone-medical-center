@@ -1,4 +1,9 @@
-import { readActivity, activityCsv } from "./activity-history.js";
+import { activityHandoff } from "../../../shared/activity-handoff.mjs";
+import {
+  readActivity,
+  activityCsv,
+  auditActivityIntegrity,
+} from "./activity-history.js";
 import { issueOperationsAccess } from "../../../shared/operations-access.mjs";
 import { rescheduleEnrollment } from "../../../shared/reschedule-connection.mjs";
 import { createWebsiteRequestService } from "./website-requests.js";
@@ -1758,6 +1763,8 @@ export function createAuthService({
                 "recordId",
                 "csv",
                 "reveal",
+                "integrity",
+                "handoff",
               ].includes(key),
           ) ||
           ["query", "source", "action", "range", "recordId"].some(
@@ -1772,12 +1779,24 @@ export function createAuthService({
             400,
           );
         const admin = account.roles.includes("Admin");
-        if ((input.csv || input.reveal) && !admin)
+        if ((input.csv || input.reveal || input.integrity) && !admin)
           throw new StaffError(
             "permission_denied",
             "Administrator access required.",
             403,
           );
+        if (input.integrity === true)
+          return auditActivityIntegrity(db, session);
+        if (input.handoff !== undefined) {
+          const filters = activityHandoff(input.handoff);
+          if (!filters || Object.keys(input).length !== 1)
+            throw new StaffError(
+              "activity_input",
+              "Invalid activity handoff.",
+              400,
+            );
+          return { items: await readActivity(db, session, account, filters) };
+        }
         if (input.reveal) {
           if (!input.recordId)
             throw new StaffError("activity_input", "Choose a record.", 400);
@@ -1794,7 +1813,23 @@ export function createAuthService({
                 { _id: input.recordId },
                 { session, projection: { patientName: 1 } },
               ));
-          if (!record)
+          const websiteRequest = record
+            ? null
+            : await db.collection("website_request_inbox").findOne(
+                {
+                  _id: input.recordId,
+                  source: { $ne: "phone" },
+                  purgedAt: { $exists: false },
+                },
+                {
+                  session,
+                  projection: {
+                    "patient.firstName": 1,
+                    "patient.lastName": 1,
+                  },
+                },
+              );
+          if (!record && !websiteRequest)
             throw new StaffError(
               "activity_missing",
               "Record unavailable.",
@@ -1807,7 +1842,16 @@ export function createAuthService({
             "success",
             input.recordId,
           );
-          return { display: record.patientName };
+          return {
+            display:
+              record?.patientName ??
+              [
+                websiteRequest?.patient.firstName,
+                websiteRequest?.patient.lastName,
+              ]
+                .filter(Boolean)
+                .join(" "),
+          };
         }
         const items = await readActivity(db, session, account, input);
         if (input.csv) {
@@ -1838,6 +1882,7 @@ export function createAuthService({
           context.account.roles,
           enrollment,
           +now(),
+          context.account._id,
         );
         await audit(session, "website_operations_access", context.account._id);
         return { access };

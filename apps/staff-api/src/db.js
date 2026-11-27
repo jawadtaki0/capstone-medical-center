@@ -6,6 +6,7 @@ import { ensureQueueIndexes } from "./queue.js";
 import { ensurePatientIndexes } from "./patients.js";
 import { ensureAssistantIndexes } from "./assistant/chats.js";
 import { ensureOperationalSummaryIndexes } from "./operational-summary.js";
+import { withActivityLedger } from "./activity-ledger.js";
 
 export async function assertRoleStoragePolicy(db) {
   const state = await db
@@ -43,7 +44,18 @@ export async function connectStaffDatabase({
       !hello.isWritablePrimary
     )
       throw new Error("Staff database topology is not ready.");
-    const db = client.db(config.database);
+    const native = client.db(config.database);
+    const ledger = config.database + "_activity";
+    const connection = await native.command({ connectionStatus: 1 });
+    const protectedLedger =
+      config.database !== "capstone_staff_test" &&
+      connection.authInfo.authenticatedUserRoles.some(
+        ({ role, db }) => role === "activity_append" && db === ledger,
+      );
+    const db = withActivityLedger(
+      native,
+      protectedLedger ? client.db(ledger) : null,
+    );
     if (initializeIndexes) {
       await assertRoleStoragePolicy(db);
       await ensureIndexes(db);

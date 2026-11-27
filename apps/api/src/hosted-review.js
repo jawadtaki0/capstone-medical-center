@@ -299,6 +299,11 @@ export function createHostedApp({
   if (operations) {
     app.use("/api/admin/operations", cors({ origin: clientOrigin }));
     app.get("/api/admin/operations", operations(current));
+    app.post(
+      "/api/admin/operations/failed-emails/retry",
+      express.json({ limit: "2kb" }),
+      operations(current),
+    );
   }
   app.use(inner);
   app.use((_error, _request, response, next) => {

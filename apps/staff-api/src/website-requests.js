@@ -1,3 +1,4 @@
+import { appendActivity } from "./activity-ledger.js";
 import { randomUUID } from "node:crypto";
 import {
   invalidateAvailability,
@@ -400,7 +401,17 @@ export function createWebsiteRequestService({
             syncedSequence: 0,
             notes: "",
           };
-          if (r.expiresAt > now()) await rows.insertOne(r, { session });
+          if (r.expiresAt > now()) {
+            await rows.insertOne(r, { session });
+            await appendActivity(db, session, {
+              id: "website:" + r._id,
+              type: "booking",
+              recordId: r._id,
+              action: "created",
+              source: "website",
+              at: r.createdAt,
+            });
+          }
         }
         await db
           .collection("website_request_sync")
@@ -468,6 +479,14 @@ export function createWebsiteRequestService({
             },
             { session },
           );
+          await appendActivity(db, session, {
+            id: "patient-cancel:" + r._id,
+            type: "booking",
+            recordId: b._id,
+            action: "cancelled",
+            source: "website",
+            at,
+          });
         }
       }
       r.status = "cancelled_by_patient";

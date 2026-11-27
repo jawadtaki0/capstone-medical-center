@@ -1,3 +1,4 @@
+import { appendActivity } from "./activity-ledger.js";
 import { randomUUID } from "node:crypto";
 import { beirutEnd } from "../../../shared/website-request-contract.mjs";
 import { invalidateAvailability } from "./session-availability.js";
@@ -134,21 +135,32 @@ export function createBookingService({
     });
   }
   async function audit(session, context, b, action, at, reason) {
+    const source =
+      action === "confirmed" && b.source === "website"
+        ? "website"
+        : "staff_app";
+    const id = randomUUID();
     await db.collection("booking_changes").insertOne(
       {
-        _id: randomUUID(),
+        _id: id,
         bookingId: b.id,
         actorId: context.account._id,
         action,
-        source:
-          action === "confirmed" && b.source === "website"
-            ? "website"
-            : "staff_app",
+        source,
         occurredAt: at,
         ...(reason ? { reason } : {}),
       },
       { session },
     );
+    await appendActivity(db, session, {
+      id,
+      type: "booking",
+      recordId: b.id,
+      action,
+      source,
+      at,
+      actor: context.account._id,
+    });
     await db.collection("security_events").insertOne(
       {
         _id: randomUUID(),
@@ -389,9 +401,10 @@ export function createBookingService({
     source,
     requestId,
   ) {
+    const id = `reschedule:${replacement._id}`;
     await db.collection("booking_changes").insertOne(
       {
-        _id: `reschedule:${replacement._id}`,
+        _id: id,
         bookingId: replacement._id,
         patientId: replacement.patientId,
         actorId: context.account._id,
@@ -405,6 +418,16 @@ export function createBookingService({
       },
       { session },
     );
+    await appendActivity(db, session, {
+      id,
+      type: "booking",
+      recordId: replacement._id,
+      action: "rescheduled",
+      source,
+      at,
+      actor: context.account._id,
+      ...(source === "staff_ai" && { confirmedBy: context.account._id }),
+    });
   }
 
   async function queueMoveNotice(session, row, command, status, at) {

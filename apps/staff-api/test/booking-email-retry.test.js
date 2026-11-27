@@ -56,12 +56,10 @@ test("Retry claims one confirmed delivery failure, audits the administrator, and
     assert.deepEqual(sent, ["A"]);
     assert.deepEqual(await requests.findOne({ _id: booking._id }), booking);
     assert.equal(
-      await db
-        .collection("security_events")
-        .countDocuments({
-          action: "booking_email_retry",
-          actorId: "staff-admin",
-        }),
+      await db.collection("security_events").countDocuments({
+        action: "booking_email_retry",
+        actorId: "staff-admin",
+      }),
       1,
     );
     assert.equal((await jobs.findOne({ _id: "B" })).emailState, "unknown");

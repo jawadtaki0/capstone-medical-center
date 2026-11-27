@@ -502,7 +502,12 @@ export function createPublicIntake({
         status: "cancelled_by_patient",
         cancellationEmailState: "pending",
       },
-      { $set: { cancellationEmailState: "sending" } },
+      {
+        $set: {
+          cancellationEmailState: "sending",
+          cancellationEmailStartedAt: clock(),
+        },
+      },
       { returnDocument: "after" },
     );
     if (!row) return;
@@ -551,6 +556,7 @@ export function createPublicIntake({
             cancellationEmailState: state,
             cancellationEmailCompletedAt: clock(),
           },
+          $unset: { cancellationEmailStartedAt: "" },
         },
       );
     }
@@ -586,6 +592,18 @@ export function createPublicIntake({
     }));
   }
   return {
+    sendPatientCancellationEmail,
+    async recoverPendingCancellationEmail() {
+      if (!deliverCancellationEmail) return;
+      const pending = await requests
+        .find(
+          { status: "cancelled_by_patient", cancellationEmailState: "pending" },
+          { projection: { _id: 1 } },
+        )
+        .limit(25)
+        .toArray();
+      for (const row of pending) await sendPatientCancellationEmail(row._id);
+    },
     async upcoming(input) {
       if (!upcomingReader)
         throw requestFail(

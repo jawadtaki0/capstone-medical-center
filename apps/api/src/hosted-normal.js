@@ -1,4 +1,13 @@
 import { websiteOperationsHandler } from "./website-operations.js";
+import {
+  operationsAnalytics,
+  readOperationEvents,
+} from "./operations-analytics.js";
+import {
+  bookingEmailFailures,
+  createBookingEmailRetry,
+  readBookingRetryToken,
+} from "./booking-email-retry.js";
 import { MongoClient } from "mongodb";
 import { isIP } from "node:net";
 import { createHmac } from "node:crypto";
@@ -186,6 +195,7 @@ export function createHostedNormalApplication({
         professionalReader: (date) => receiver.requestProfessionals(date),
         upcomingReader: (input) => receiver.requestUpcoming(input),
       });
+      void intake.recoverPendingCancellationEmail().catch(() => {});
       let patientAccounts;
       if (accountsEnabled) {
         await ensurePatientAccountIndexes(db);
@@ -214,6 +224,13 @@ export function createHostedNormalApplication({
         intake,
         patientAccounts,
         rescheduleDispatcher: reschedule.rescheduleDispatcher,
+        bookingEmailRetry: createBookingEmailRetry({
+          db,
+          client,
+          sendMove: reschedule.sendRescheduleOutcome,
+          sendCancellation:
+            patientAccountDelivery && intake.sendPatientCancellationEmail,
+        }),
       };
     },
   });
@@ -226,93 +243,110 @@ export function createHostedNormalApplication({
     operations:
       operationsEnrollment &&
       ((current) =>
-        websiteOperationsHandler(operationsEnrollment, async () => {
-          const binding = current();
-          const status = await binding.rescheduleDispatcher.status();
-          const jobs = binding.db.collection("reschedule_requests");
-          const window = new Date(Date.now() - 7 * 86400000);
-          const totals = await jobs
-            .aggregate([
-              {
-                $match: {
-                  completedAt: { $gte: window },
-                  status: { $in: ["committed", "rejected", "cancelled"] },
-                },
-              },
-              { $group: { _id: "$status", count: { $sum: 1 } } },
-              { $project: { _id: 0, status: "$_id", count: 1 } },
-            ])
-            .toArray();
-          const recent = await jobs
-            .find(
-              { completedAt: { $exists: true } },
-              { projection: { _id: 0, status: 1, completedAt: 1 } },
-            )
-            .sort({ completedAt: -1 })
-            .limit(20)
-            .toArray();
-          const hourAgo = new Date(Date.now() - 3600_000);
-          const [lastSuccessful, activityTrend, ...mail] = await Promise.all([
-            jobs.findOne(
-              { staffOutcome: true },
-              { sort: { completedAt: -1 }, projection: { completedAt: 1 } },
-            ),
-            jobs
+        websiteOperationsHandler(
+          operationsEnrollment,
+          async (range) => {
+            const binding = current();
+            const status = await binding.rescheduleDispatcher.status();
+            const jobs = binding.db.collection("reschedule_requests");
+            const now = new Date();
+            const analytics = operationsAnalytics(
+              await readOperationEvents(binding.db, range, now),
+              range,
+              now,
+              status.staff,
+            );
+            const window = new Date(Date.now() - 7 * 86400000);
+            const totals = await jobs
               .aggregate([
-                { $match: { completedAt: { $gte: window } } },
                 {
-                  $group: {
-                    _id: {
-                      $dateToString: {
-                        date: "$completedAt",
-                        format: "%Y-%m-%d",
-                        timezone: "Asia/Beirut",
-                      },
-                    },
-                    count: { $sum: 1 },
+                  $match: {
+                    completedAt: { $gte: window },
+                    status: { $in: ["committed", "rejected", "cancelled"] },
                   },
                 },
-                { $sort: { _id: 1 } },
-                { $project: { _id: 0, date: "$_id", count: 1 } },
+                { $group: { _id: "$status", count: { $sum: 1 } } },
+                { $project: { _id: 0, status: "$_id", count: 1 } },
               ])
-              .toArray(),
-            ...[
-              [jobs, "emailState", "emailCompletedAt"],
-              [
-                binding.db.collection("website_requests"),
-                "cancellationEmailState",
-                "cancellationEmailCompletedAt",
-              ],
-              [
-                binding.db.collection("hosted_lab_reports"),
-                "emailStatus",
-                "emailCompletedAt",
-              ],
-            ].map(async ([collection, stateField, dateField]) => {
-              const count = await collection.countDocuments({
-                [stateField]: "failed",
-                [dateField]: { $gte: hourAgo },
-              });
-              if (count) return count;
-              return (await collection.findOne(
-                { [stateField]: { $in: ["sent", "failed"] } },
-                { projection: { _id: 1 } },
-              ))
-                ? 0
-                : null;
-            }),
-          ]);
-          return {
-            ...status,
-            totals,
-            recent,
-            trend: activityTrend,
-            lastSuccessfulAt: lastSuccessful?.completedAt,
-            emailFailures: mail.some((value) => value !== null)
-              ? mail.reduce((sum, count) => sum + (count ?? 0), 0)
-              : null,
-          };
-        })),
+              .toArray();
+            const recent = await jobs
+              .find(
+                { completedAt: { $exists: true } },
+                { projection: { _id: 0, status: 1, completedAt: 1 } },
+              )
+              .sort({ completedAt: -1 })
+              .limit(20)
+              .toArray();
+            const hourAgo = new Date(Date.now() - 3600_000);
+            const [lastSuccessful, activityTrend, ...mail] = await Promise.all([
+              jobs.findOne(
+                { staffOutcome: true },
+                { sort: { completedAt: -1 }, projection: { completedAt: 1 } },
+              ),
+              jobs
+                .aggregate([
+                  { $match: { completedAt: { $gte: window } } },
+                  {
+                    $group: {
+                      _id: {
+                        $dateToString: {
+                          date: "$completedAt",
+                          format: "%Y-%m-%d",
+                          timezone: "Asia/Beirut",
+                        },
+                      },
+                      count: { $sum: 1 },
+                    },
+                  },
+                  { $sort: { _id: 1 } },
+                  { $project: { _id: 0, date: "$_id", count: 1 } },
+                ])
+                .toArray(),
+              ...[
+                [jobs, "emailState", "emailCompletedAt"],
+                [
+                  binding.db.collection("website_requests"),
+                  "cancellationEmailState",
+                  "cancellationEmailCompletedAt",
+                ],
+                [
+                  binding.db.collection("hosted_lab_reports"),
+                  "emailStatus",
+                  "emailCompletedAt",
+                ],
+              ].map(async ([collection, stateField, dateField]) => {
+                const count = await collection.countDocuments({
+                  [stateField]: "failed",
+                  [dateField]: { $gte: hourAgo },
+                });
+                if (count) return count;
+                return (await collection.findOne(
+                  { [stateField]: { $in: ["sent", "failed"] } },
+                  { projection: { _id: 1 } },
+                ))
+                  ? 0
+                  : null;
+              }),
+            ]);
+            return {
+              ...status,
+              totals,
+              recent,
+              trend: activityTrend,
+              analytics,
+              failedEmails: await bookingEmailFailures(binding.db, config.key),
+              lastSuccessfulAt: lastSuccessful?.completedAt,
+              emailFailures: mail.some((value) => value !== null)
+                ? mail.reduce((sum, count) => sum + (count ?? 0), 0)
+                : null,
+            };
+          },
+          Date.now,
+          async (token, actor) => {
+            const attempt = readBookingRetryToken(config.key, token);
+            return attempt && current().bookingEmailRetry(attempt, actor);
+          },
+        )),
     validateConfig: validateHostedNormalConfig,
     failureMessage:
       "The capstone server may be waking or temporarily unavailable. Please retry; no booking is confirmed.",

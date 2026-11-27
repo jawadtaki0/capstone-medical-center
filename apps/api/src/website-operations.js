@@ -1,13 +1,39 @@
-import { verifyOperationsAccess } from "../../../shared/operations-access.mjs";
+import { operationsAccessClaim } from "../../../shared/operations-access.mjs";
 const outcomes = new Set(["committed", "rejected", "cancelled"]);
 
-export function websiteOperationsHandler(enrollment, read, clock = Date.now) {
+export function websiteOperationsHandler(
+  enrollment,
+  read,
+  clock = Date.now,
+  retry,
+) {
   return async (req, res) => {
     const access =
       req.headers.authorization?.startsWith("Bearer ") &&
       req.headers.authorization.slice(7);
-    if (!verifyOperationsAccess(access, enrollment, clock()))
+    const admin = operationsAccessClaim(access, enrollment, clock());
+    if (!admin)
       return res.status(403).json({ error: "administrator_required" });
+    if (req.method === "POST") {
+      if (!admin.actor || !retry)
+        return res.status(403).json({ error: "administrator_required" });
+      if (
+        !req.body ||
+        Object.keys(req.body).length !== 1 ||
+        typeof req.body.retry !== "string"
+      )
+        return res.status(400).json({ error: "invalid_retry" });
+      try {
+        return (await retry(req.body.retry, admin.actor))
+          ? res.status(202).json({ queued: true })
+          : res.status(409).json({ error: "delivery_not_retryable" });
+      } catch {
+        return res.status(503).json({ error: "operations_unavailable" });
+      }
+    }
+    const range = Number(req.query?.range ?? 7);
+    if (![7, 14, 30].includes(range))
+      return res.status(400).json({ error: "invalid_range" });
     try {
       const {
         count,
@@ -19,7 +45,9 @@ export function websiteOperationsHandler(enrollment, read, clock = Date.now) {
         emailFailures,
         lastSuccessfulAt,
         trend = [],
-      } = await read();
+        analytics,
+        failedEmails = [],
+      } = await read(range);
       return res.json({
         queue: { count, oldest, staff, durationMs },
         totals: totals
@@ -29,6 +57,13 @@ export function websiteOperationsHandler(enrollment, read, clock = Date.now) {
           .filter(({ status }) => outcomes.has(status))
           .map(({ status, completedAt }) => ({ status, completedAt })),
         trend: trend.map(({ date, count }) => ({ date, count })),
+        ...(analytics && { analytics }),
+        failedEmails: failedEmails.map(({ at, template, state, retry }) => ({
+          at,
+          template,
+          state,
+          ...(retry && { retry }),
+        })),
         health: {
           email:
             emailFailures == null

@@ -56,6 +56,7 @@ export const STAFF_COLLECTIONS = Object.freeze([
   "staff_sessions",
   "auth_throttles",
   "security_events",
+  "activity_events",
   "account_setup_codes",
   "staff_management_state",
   "staff_role_migrations",

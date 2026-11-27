@@ -1,3 +1,4 @@
+import { appendActivity } from "./activity-ledger.js";
 import { createHash, randomUUID } from "node:crypto";
 import { StaffError } from "./errors.js";
 import { renderLabPdf } from "./lab-pdf.js";
@@ -12,7 +13,9 @@ export function labExportFilename(order, version, corrected) {
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
-  const name = Array.from(patient || "patient").slice(0, 70).join("");
+  const name = Array.from(patient || "patient")
+    .slice(0, 70)
+    .join("");
   return `${name}-results-${order._id.slice(0, 8)}-v${version}${corrected ? "-corrected" : ""}.pdf`;
 }
 const fail = (message, status = 400) => {
@@ -182,6 +185,15 @@ export function createLabService({
           ],
         };
         await orders.insertOne(order, options);
+        await appendActivity(db, session, {
+          id: "lab:" + order._id + ":1",
+          type: "lab_order",
+          recordId: order._id,
+          action: "ordered",
+          source: "staff_app",
+          at,
+          actor: auth.account._id,
+        });
         return order;
       }
       if (typeof id !== "string") fail("Select a Lab order.");
@@ -256,9 +268,14 @@ export function createLabService({
         const recipient = source?.websiteAccountId
           ? account?.verifiedWhatsAppPhone
           : canonicalPhone(patient.labVerifiedPhone || patient.phone);
-        const needsConfirmation = !source.websiteAccountId && !patient.labVerifiedPhone;
+        const needsConfirmation =
+          !source.websiteAccountId && !patient.labVerifiedPhone;
         if (action === "delivery-contact")
-          return { phone: recipient ?? null, onHold: Boolean(pending), needsConfirmation };
+          return {
+            phone: recipient ?? null,
+            onHold: Boolean(pending),
+            needsConfirmation,
+          };
         let draft;
         if (action.startsWith("contact-")) {
           if (source?.websiteAccountId && !account)
@@ -334,7 +351,10 @@ export function createLabService({
             };
           } else {
             if (needsConfirmation && input.confirmed !== true)
-              fail("Confirm the registered number belongs to the intended recipient.", 409);
+              fail(
+                "Confirm the registered number belongs to the intended recipient.",
+                409,
+              );
             if (!["en", "ar", "both"].includes(input.language))
               fail("Choose a supported message language.");
             const name = [
@@ -346,8 +366,13 @@ export function createLabService({
               .join(" ");
             draft = {
               phone: recipient,
-              message: (input.language === "both" ? ["en", "ar"] : [input.language])
-                .map((language) => labMessage(notice.kind, language, name, "LAB-" + id))
+              message: (input.language === "both"
+                ? ["en", "ar"]
+                : [input.language]
+              )
+                .map((language) =>
+                  labMessage(notice.kind, language, name, "LAB-" + id),
+                )
                 .join("\n\n"),
             };
             if (notice.report) {
@@ -363,7 +388,11 @@ export function createLabService({
               )
                 fail("The released PDF could not be verified.", 409);
               draft.pdf = stored.pdf;
-              draft.filename = labExportFilename(order, notice.report.version, notice.report.corrected);
+              draft.filename = labExportFilename(
+                order,
+                notice.report.version,
+                notice.report.corrected,
+              );
             }
             order.noticeDelivery[notice.id] = {
               phone: recipient,
@@ -728,6 +757,15 @@ export function createLabService({
         options,
       );
       if (!result.matchedCount) fail("Reload the Lab order.", 409);
+      await appendActivity(db, session, {
+        id: "lab:" + order._id + ":" + order.revision,
+        type: "lab_order",
+        recordId: order._id,
+        action,
+        source: "staff_app",
+        at,
+        actor: auth.account._id,
+      });
       return draft ? { order, ...draft } : order;
     });
     if (
@@ -762,7 +800,7 @@ export function createLabService({
           $inc: { revision: 1 },
         },
       );
-      return await orders.findOne({ _id: order._id }) ?? order;
+      return (await orders.findOne({ _id: order._id })) ?? order;
     }
     if (input.action === "retry-release-email") {
       const outcome = await hostedLab({
@@ -770,7 +808,10 @@ export function createLabService({
         reportId: current.id,
       }).catch(() => null);
       if (!outcome?.released)
-        fail("Report email status could not be refreshed. The report remains released.", 503);
+        fail(
+          "Report email status could not be refreshed. The report remains released.",
+          503,
+        );
       return saveEmailStatus(outcome.emailStatus);
     }
     const stored = await reports.findOne({

@@ -61,7 +61,7 @@ export async function createRescheduleBinding(
     if (!deliver) return;
     const job = await jobs.findOneAndUpdate(
       { _id: id, emailState: "pending" },
-      { $set: { emailState: "sending" } },
+      { $set: { emailState: "sending", emailStartedAt: new Date() } },
       { returnDocument: "after" },
     );
     if (!job) return;
@@ -107,7 +107,10 @@ export async function createRescheduleBinding(
     }
     await jobs.updateOne(
       { _id: id, emailState: "sending" },
-      { $set: { emailState: state, emailCompletedAt: new Date() } },
+      {
+        $set: { emailState: state, emailCompletedAt: new Date() },
+        $unset: { emailStartedAt: "" },
+      },
     );
   }
   async function recoverMail() {

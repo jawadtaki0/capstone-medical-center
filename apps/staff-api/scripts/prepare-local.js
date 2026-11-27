@@ -8,6 +8,7 @@ import {
   runtimeDirectory,
 } from "../src/local-security.js";
 import { startPrivateMongo, rootClient, sleep } from "./mongo-process.js";
+import { activityPrivileges } from "../src/activity-ledger.js";
 
 function portBusy() {
   return new Promise((resolve) => {
@@ -80,14 +81,12 @@ async function prepare() {
     }
     let hello = await initial.db("admin").command({ hello: 1 });
     if (!hello.setName) {
-      await initial
-        .db("admin")
-        .command({
-          replSetInitiate: {
-            _id: "capstoneStaffDev",
-            members: [{ _id: 0, host: "127.0.0.1:27018" }],
-          },
-        });
+      await initial.db("admin").command({
+        replSetInitiate: {
+          _id: "capstoneStaffDev",
+          members: [{ _id: 0, host: "127.0.0.1:27018" }],
+        },
+      });
     } else if (hello.setName !== "capstoneStaffDev")
       throw new Error("Unexpected replica-set identity.");
     for (let attempt = 0; attempt < 40; attempt++) {
@@ -98,13 +97,11 @@ async function prepare() {
       await sleep(500);
     }
     try {
-      await initial
-        .db("admin")
-        .command({
-          createUser: "staff_root",
-          pwd: authority.rootPassword,
-          roles: [{ role: "root", db: "admin" }],
-        });
+      await initial.db("admin").command({
+        createUser: "staff_root",
+        pwd: authority.rootPassword,
+        roles: [{ role: "root", db: "admin" }],
+      });
     } catch (error) {
       if (![13, 51003].includes(error.code)) throw error;
     }
@@ -114,15 +111,31 @@ async function prepare() {
       ["capstone_staff_dev", "staff_app", authority.appPassword],
       ["capstone_staff_test", "staff_test", authority.testPassword],
     ]) {
+      const ledger = database + "_activity";
+      const authorityDb = root.db(ledger);
+      const { roles } = await authorityDb.command({
+        rolesInfo: "activity_append",
+      });
+      if (!roles.length) {
+        await authorityDb.createCollection("events").catch((error) => {
+          if (error.code !== 48) throw error;
+        });
+        await authorityDb.command({
+          createRole: "activity_append",
+          privileges: activityPrivileges(ledger),
+          roles: [],
+        });
+      }
       const users = await root.db(database).command({ usersInfo: username });
       if (!users.users.length)
-        await root
-          .db(database)
-          .command({
-            createUser: username,
-            pwd: password,
-            roles: [{ role: "readWrite", db: database }],
-          });
+        await root.db(database).command({
+          createUser: username,
+          pwd: password,
+          roles: [
+            { role: "readWrite", db: database },
+            { role: "activity_append", db: ledger },
+          ],
+        });
       await root
         .db(database)
         .collection("installation_state")

@@ -1,3 +1,4 @@
+import { verifyActivity } from "./activity-ledger.js";
 export function activityScope(roles, grants) {
   const admin = roles.includes("Admin");
   return {
@@ -113,6 +114,46 @@ export async function readActivity(db, session, account, input) {
       after: slot(entry.current),
     };
   });
+  if ((!source || source === "website") && action === "created") {
+    const requests = await db
+      .collection("website_request_inbox")
+      .find(
+        {
+          ...filter,
+          source: { $ne: "phone" },
+          purgedAt: { $exists: false },
+          ...(recordId && { _id: recordId }),
+        },
+        {
+          session,
+          projection: {
+            createdAt: 1,
+            reference: 1,
+            "patient.firstName": 1,
+            "patient.lastName": 1,
+          },
+        },
+      )
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
+    for (const request of requests) {
+      const name = [request.patient?.firstName, request.patient?.lastName]
+        .filter(Boolean)
+        .join(" ");
+      items.push({
+        id: "website:" + request._id,
+        recordId: request._id,
+        reference: request.reference,
+        type: "booking",
+        patientDisplay: scope.admin ? mask(name) : name,
+        actor: null,
+        action: "created",
+        source: "website",
+        at: request.createdAt,
+      });
+    }
+  }
   if (scope.lab) {
     const orders = await db
       .collection("lab_orders")
@@ -145,7 +186,12 @@ export async function readActivity(db, session, account, input) {
   const beirutDay = (date) =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(date);
   const today = beirutDay(new Date());
-  const recent = +new Date() - 7 * 86400000;
+  const duration = { "7d": 7, "14d": 14, "30d": 30 }[range];
+  const since = duration
+    ? new Date(Date.parse(today) - (duration - 1) * 86400000)
+        .toISOString()
+        .slice(0, 10)
+    : null;
   return items
     .filter(
       (item) =>
@@ -153,8 +199,8 @@ export async function readActivity(db, session, account, input) {
         (!action || item.action === action) &&
         (range === "today"
           ? beirutDay(new Date(item.at)) === today
-          : range === "7d"
-            ? +new Date(item.at) >= recent
+          : since
+            ? beirutDay(new Date(item.at)) >= since
             : true) &&
         (!q ||
           [item.reference, item.actor, item.patientDisplay].some((value) =>
@@ -165,4 +211,27 @@ export async function readActivity(db, session, account, input) {
     )
     .sort((a, b) => +new Date(b.at) - +new Date(a.at))
     .slice(0, 100);
+}
+
+export async function auditActivityIntegrity(db, session) {
+  const records = db.collection("activity_events").find({}, { session });
+  let checked = 0;
+  let damaged = 0;
+  for await (const event of records.limit(10001)) {
+    if (checked === 10000)
+      return {
+        checked,
+        damaged,
+        complete: false,
+        protectedStorage: Boolean(db.activityStorageProtected),
+      };
+    checked++;
+    if (!verifyActivity(event)) damaged++;
+  }
+  return {
+    checked,
+    damaged,
+    complete: true,
+    protectedStorage: Boolean(db.activityStorageProtected),
+  };
 }
