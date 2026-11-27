@@ -39,6 +39,7 @@ export function operationsAnalytics(events, range, now, observation) {
     today: hour <= currentHour ? 0 : null,
     lastWeek: 0,
   }));
+  const hourlyRequests = hourly.map((entry) => ({ ...entry }));
   const heatmap = Array.from({ length: 7 }, (_, weekday) =>
     Array.from({ length: 11 }, (_, index) => ({
       weekday,
@@ -62,6 +63,10 @@ export function operationsAnalytics(events, range, now, observation) {
     if (event.kind !== "email_failed") {
       if (date === today) hourly[hour].today++;
       if (date === lastWeek) hourly[hour].lastWeek++;
+      if (event.kind === "request") {
+        if (date === today) hourlyRequests[hour].today++;
+        if (date === lastWeek) hourlyRequests[hour].lastWeek++;
+      }
       if (
         event.kind === "request" &&
         date >= offset(1 - range) &&
@@ -98,8 +103,19 @@ export function operationsAnalytics(events, range, now, observation) {
     range,
     generatedAt: now,
     kpis,
+    todayKpis: Object.fromEntries(
+      Object.keys(kpis).map((key) => [
+        key,
+        {
+          value: days.get(today)[key],
+          previous: days.get(lastWeek)[key],
+          series: current.slice(-7).map((day) => day[key]),
+        },
+      ]),
+    ),
     daily: current,
     hourly,
+    hourlyRequests,
     heatmap,
     cancellationReasons: Array.from(reasons, ([key, count]) => ({
       key,

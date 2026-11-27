@@ -101,4 +101,9 @@ const api = Object.fromEntries(
     (payload) => ipcRenderer.invoke(`staff:${name}`, payload),
   ]),
 );
+api.onActivityHandoff = (callback) => {
+  const receive = (_event, link) => callback(link);
+  ipcRenderer.on("staff:activity-handoff", receive);
+  return () => ipcRenderer.removeListener("staff:activity-handoff", receive);
+};
 contextBridge.exposeInMainWorld("staffApi", Object.freeze(api));

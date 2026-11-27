@@ -14,6 +14,7 @@ export default function BookingRecords({
   onError,
   refresh = 0,
   onResolved,
+  initialRecordId,
 }) {
   const id = useId(),
     generation = useRef(0),
@@ -37,6 +38,7 @@ export default function BookingRecords({
         : await api.listBookings({
             date,
             scopeId,
+            ...(initialRecordId ? { bookingId: initialRecordId } : {}),
             ...(cursor ? { cursor } : {}),
           });
       if (n === generation.current) setResult(value);
@@ -59,7 +61,7 @@ export default function BookingRecords({
     return () => {
       generation.current++;
     };
-  }, [api, date, scopeId, affected, refresh]);
+  }, [api, date, scopeId, affected, refresh, initialRecordId]);
   async function cancel(e) {
     e.preventDefault();
     if (!publicReason) {

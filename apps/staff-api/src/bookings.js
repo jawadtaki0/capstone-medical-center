@@ -987,7 +987,7 @@ export function createBookingService({
       }),
     list: (token, input) =>
       run(token, false, async (session, context, a) => {
-        allowFields(input, ["date", "scopeId", "cursor"]);
+        allowFields(input, ["date", "scopeId", "cursor", "bookingId"]);
         const date = dateOnly(input.date),
           scopeId = identifier(input.scopeId);
         authorize(context, a, scopeId, true);
@@ -1002,6 +1002,7 @@ export function createBookingService({
             {
               date,
               scopeId,
+              ...(input.bookingId ? { _id: uuid(input.bookingId) } : {}),
               ...(input.cursor
                 ? { ordinal: { $gt: Number(input.cursor.slice(2)) } }
                 : {}),

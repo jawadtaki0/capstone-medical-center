@@ -58,7 +58,10 @@ export async function readActivity(db, session, account, input) {
     .collection("bookings")
     .find(
       { ...filter, ...(recordId ? { _id: recordId } : {}) },
-      { session, projection: { bookingNumber: 1, patientName: 1 } },
+      {
+        session,
+        projection: { bookingNumber: 1, patientName: 1, date: 1, scopeId: 1 },
+      },
     )
     .sort({ ordinal: -1 })
     .limit(100)
@@ -110,11 +113,17 @@ export async function readActivity(db, session, account, input) {
       action: entry.action,
       source: entry.source ?? (entry.actorId ? "staff_app" : "system"),
       at: entry.occurredAt,
+      target: {
+        view: "bookings",
+        recordId: entry.bookingId,
+        date: booking.date,
+        scopeId: booking.scopeId,
+      },
       before: slot(entry.previous),
       after: slot(entry.current),
     };
   });
-  if ((!source || source === "website") && action === "created") {
+  if ((!source || source === "website") && (!action || action === "created")) {
     const requests = await db
       .collection("website_request_inbox")
       .find(
@@ -151,6 +160,7 @@ export async function readActivity(db, session, account, input) {
         action: "created",
         source: "website",
         at: request.createdAt,
+        target: { view: "requests", requestId: request._id },
       });
     }
   }
@@ -179,8 +189,36 @@ export async function readActivity(db, session, account, input) {
           action: event.action,
           source: event.actor ? "staff_app" : "system",
           at: event.at,
+          target: { view: "lab", recordId: order._id },
         });
       }
+  }
+  const actorIds = [
+    ...new Set(
+      items
+        .flatMap(({ actor, confirmedBy }) => [actor, confirmedBy])
+        .filter(Boolean),
+    ),
+  ];
+  if (actorIds.length) {
+    const staff = await db
+      .collection("staff_profiles")
+      .find(
+        { accountId: { $in: actorIds } },
+        { session, projection: { accountId: 1, firstName: 1, lastName: 1 } },
+      )
+      .toArray();
+    const names = new Map(
+      staff.map((p) => [
+        p.accountId,
+        [p.firstName, p.lastName].filter(Boolean).join(" "),
+      ]),
+    );
+    for (const item of items) {
+      if (names.has(item.actor)) item.actorName = names.get(item.actor);
+      if (names.has(item.confirmedBy))
+        item.confirmedByName = names.get(item.confirmedBy);
+    }
   }
   const q = query.trim().toLowerCase();
   const beirutDay = (date) =>
@@ -203,7 +241,12 @@ export async function readActivity(db, session, account, input) {
             ? beirutDay(new Date(item.at)) >= since
             : true) &&
         (!q ||
-          [item.reference, item.actor, item.patientDisplay].some((value) =>
+          [
+            item.reference,
+            item.actor,
+            item.actorName,
+            item.patientDisplay,
+          ].some((value) =>
             String(value ?? "")
               .toLowerCase()
               .includes(q),

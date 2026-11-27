@@ -58,12 +58,15 @@ export function websiteOperationsHandler(
           .map(({ status, completedAt }) => ({ status, completedAt })),
         trend: trend.map(({ date, count }) => ({ date, count })),
         ...(analytics && { analytics }),
-        failedEmails: failedEmails.map(({ at, template, state, retry }) => ({
-          at,
-          template,
-          state,
-          ...(retry && { retry }),
-        })),
+        failedEmails: failedEmails.map(
+          ({ at, template, state, retry, recipientMasked }) => ({
+            at,
+            template,
+            state,
+            ...(recipientMasked && { recipientMasked }),
+            ...(retry && { retry }),
+          }),
+        ),
         health: {
           email:
             emailFailures == null

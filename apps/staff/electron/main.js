@@ -13,12 +13,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, resolve, sep } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { createBroker } from "./transport.js";
+import { acceptActivityLink } from "./activity-link.mjs";
 
 const directory = dirname(fileURLToPath(import.meta.url));
 const demoMode = process.argv.includes("--demo-loopback");
 const apiUrl =
   process.env.STAFF_API_URL ||
   (demoMode ? "http://127.0.0.1:4100" : "https://127.0.0.1:4100");
+const activityProtocol =
+  app.isPackaged &&
+  demoMode &&
+  process.platform === "win32" &&
+  apiUrl === "http://127.0.0.1:4100" &&
+  process.argv.includes("--activity-protocol");
+const activityProtocolArgs = [
+  "--demo-loopback",
+  "--activity-protocol",
+  ...(process.argv.includes("--hosted-capstone") ? ["--hosted-capstone"] : []),
+];
 const broker = createBroker({
   url: apiUrl,
   demoMode,
@@ -28,6 +40,7 @@ const broker = createBroker({
     shell.openExternal(whatsappUrl(phone, message)),
 });
 let window;
+let activityHandoff = acceptActivityLink(process.argv);
 let closing = false;
 let authenticationBusy = false;
 
@@ -106,6 +119,7 @@ function validatePayload(name, payload) {
       "recordId",
       "csv",
       "reveal",
+      "handoff",
     ],
     viewOperationalActivity: ["eventId"],
     openRequestWhatsApp: ["noticeId"],
@@ -197,7 +211,7 @@ function validatePayload(name, payload) {
       "idempotencyKey",
       "noticeLanguage",
     ],
-    listBookings: ["date", "scopeId", "cursor"],
+    listBookings: ["date", "scopeId", "cursor", "bookingId"],
     cancelBooking: ["bookingId", "reason", "publicReason"],
     upcomingBookings: ["query"],
     rescheduleBooking: [
@@ -316,6 +330,19 @@ function validatePayload(name, payload) {
 }
 
 function initialize() {
+  if (
+    activityProtocol &&
+    !app.isDefaultProtocolClient(
+      "cedar-staff",
+      process.execPath,
+      activityProtocolArgs,
+    )
+  )
+    app.setAsDefaultProtocolClient(
+      "cedar-staff",
+      process.execPath,
+      activityProtocolArgs,
+    );
   const root = resolve(directory, "..", "dist");
   protocol.handle("app", async (request) => {
     const url = new URL(request.url);
@@ -522,13 +549,29 @@ function createWindow() {
       window.destroy();
     });
   });
-  window.loadURL("app://staff/index.html");
+  window.loadURL(
+    "app://staff/index.html" +
+      (activityHandoff
+        ? "?" + new URLSearchParams({ activity: activityHandoff })
+        : ""),
+  );
 }
-app
-  .whenReady()
-  .then(initialize)
-  .catch(() => {
-    console.error("The trusted staff application could not initialize.");
-    app.exit(1);
+if ((demoMode && !activityProtocol) || app.requestSingleInstanceLock()) {
+  app.on("second-instance", (_event, argv) => {
+    const incoming = acceptActivityLink(argv);
+    if (!incoming) return;
+    activityHandoff = incoming;
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
+    window.webContents.send("staff:activity-handoff", incoming);
   });
+  app
+    .whenReady()
+    .then(initialize)
+    .catch(() => {
+      console.error("The trusted staff application could not initialize.");
+      app.exit(1);
+    });
+} else app.quit();
 app.on("window-all-closed", () => app.quit());

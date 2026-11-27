@@ -18,16 +18,16 @@ const steps = [
 ];
 const personName = (p) => [p.firstName, p.lastName].join(" ");
 
-export default function LabPanel({ api, roles, onError }) {
+export default function LabPanel({ api, roles, onError, initialRecordId }) {
   const lab = roles.includes("Admin") || roles.includes("Lab Admin");
   const reception = roles.includes("Receptionist");
   const [data, setData] = useState({ catalogue: [], orders: [] });
   const [view, setView] = useState("worklist");
   const [query, setQuery] = useState("");
   const [testQuery, setTestQuery] = useState("");
-  const [allDates, setAllDates] = useState(false);
+  const [allDates, setAllDates] = useState(Boolean(initialRecordId));
   const [searched, setSearched] = useState(false);
-  const [selected, select] = useState("");
+  const [selected, select] = useState(initialRecordId ?? "");
   const [draft, setDraft] = useState(empty);
   const [patient, setPatient] = useState(null);
   const [matches, setMatches] = useState([]);
@@ -52,10 +52,14 @@ export default function LabPanel({ api, roles, onError }) {
     if (!orderPatientId) return;
     let current = true;
     api.readPatient({ patientId: orderPatientId }).then(
-      ({ patient: record }) => { if (current) setOrderPatient(record); },
+      ({ patient: record }) => {
+        if (current) setOrderPatient(record);
+      },
       () => {},
     );
-    return () => { current = false; };
+    return () => {
+      current = false;
+    };
   }, [api, orderPatientId]);
   const registered = order?.status === "Registered";
   const collected = order?.status === "Sample collected";
@@ -573,7 +577,8 @@ export default function LabPanel({ api, roles, onError }) {
                 <div key={person.id}>
                   <p>
                     {person.firstName} {person.fatherName} {person.lastName} ·{" "}
-                    {person.patientNumber} · DOB {person.dateOfBirth} · Age: {patientAgeLabel(person.dateOfBirth)}
+                    {person.patientNumber} · DOB {person.dateOfBirth} · Age:{" "}
+                    {patientAgeLabel(person.dateOfBirth)}
                   </p>
                   <button
                     className="staff-button"
@@ -586,7 +591,8 @@ export default function LabPanel({ api, roles, onError }) {
             {patient && (
               <p>
                 Selected patient: {personName(patient)} ·{" "}
-                {patient.patientNumber} · Age: {patientAgeLabel(patient.dateOfBirth)}
+                {patient.patientNumber} · Age:{" "}
+                {patientAgeLabel(patient.dateOfBirth)}
               </p>
             )}
             <h2>Tests</h2>

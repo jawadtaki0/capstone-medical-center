@@ -1,48 +1,149 @@
-.cedar-ops {
-  --surface: #fff;
-  --ink: #0f2a3a;
-  --base: #f4f8fb;
-  --line: #e2eaf0;
-  background: var(--base);
-  color: var(--ink);
-  min-block-size: 100vh;
-  padding: clamp(1rem, 4vw, 4rem);
+:where(.cedar-overview, .cedar-live) {
+  min-height: 100vh;
+  color-scheme: light;
 }
-.cedar-ops[data-theme="dark"] {
-  --surface: #111f2a;
-  --ink: #e8f2f8;
-  --base: #0a141c;
-  --line: #22384a;
-  color-scheme: dark;
-}
-.cedar-ops header,
-.cedar-ops-buttons {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-}
-.cedar-ops :is(article, section, form) {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 1rem;
-  margin-block: 1rem;
-}
-.cedar-ops-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-}
-.cedar-ops strong {
-  font-size: 1.5rem;
-}
-.cedar-ops :is(button, input) {
-  min-block-size: 44px;
-  padding-inline: 0.7rem;
-}
-.cedar-ops :focus-visible {
-  outline: 3px solid #389ada;
-  outline-offset: 2px;
+@scope (.cedar-overview, .cedar-live) {
+  .cedar-access {
+    max-width: 660px;
+    margin-inline: auto;
+  }
+  .cedar-access form {
+    margin-block-start: 22px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: end;
+  }
+  .cedar-access label {
+    flex: 1;
+    display: grid;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .cedar-access input {
+    inline-size: 100%;
+    min-height: 40px;
+    padding-inline: 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+  }
+  .cedar-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .kpi {
+    text-decoration: none;
+    color: var(--ink);
+    display: block;
+  }
+  .cedar-services {
+    margin-block-start: -6px;
+  }
+  .rail button {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 0;
+    border-radius: 10px;
+    color: var(--ink2);
+    background: none;
+    cursor: pointer;
+  }
+  .rail .act {
+    background: var(--soft);
+    color: var(--pri);
+  }
+  .cedar-chart {
+    inline-size: 100%;
+    display: block;
+    direction: ltr;
+  }
+  .cedar-chart text {
+    fill: var(--ink2);
+    font:
+      12px Inter,
+      "Segoe UI",
+      system-ui,
+      sans-serif;
+  }
+  .cedar-series-primary {
+    background: var(--c1);
+  }
+  .cedar-series-previous {
+    background: var(--ink2);
+  }
+  .heat {
+    grid-template-columns: 50px repeat(11, minmax(18px, 1fr));
+  }
+  .cedar-heat-day {
+    align-self: center;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cedar-heat-hour {
+    text-align: center;
+  }
+  .up i.u,
+  .d.u,
+  .svc i.u {
+    background: #8b9fab;
+  }
+  .b-unknown {
+    background: var(--line);
+    color: var(--ink);
+  }
+  .cedar-queue {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    padding-block: 15px 32px;
+  }
+  .cedar-heat-panel {
+    margin-block-end: 18px;
+  }
+  .cedar-retry {
+    text-align: end;
+  }
+  .cedar-skeleton .sk {
+    min-height: 125px;
+  }
+  .cedar-skeleton > .sk {
+    min-height: 265px;
+  }
+  .cedar-visible-tip {
+    display: block;
+    max-width: 214px;
+  }
+  .cedar-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  @media (max-width: 540px) {
+    .top {
+      padding: 10px 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-size: 15px;
+    }
+    .brand small {
+      font-size: 9px;
+    }
+    .heat {
+      min-width: 290px;
+    }
+    .cedar-head-actions {
+      margin-block-start: 12px;
+    }
+  }
 }

@@ -14,6 +14,7 @@ export default function BookingPanel({
   onError,
   onPendingChange,
   onResolved,
+  initialRecord,
 }) {
   const id = useId(),
     generation = useRef(0),
@@ -30,11 +31,11 @@ export default function BookingPanel({
     [patients, setPatients] = useState(null),
     [searched, setSearched] = useState(null),
     [patient, setPatient] = useState(null),
-    [date, setDate] = useState(centerToday()),
+    [date, setDate] = useState(initialRecord?.date ?? centerToday()),
     [availability, setAvailability] = useState(null),
     [professional, setProfessional] = useState(""),
     [selected, setSelected] = useState(""),
-    [scope, setScope] = useState(""),
+    [scope, setScope] = useState(initialRecord?.scopeId ?? ""),
     [review, setReview] = useState(null),
     [receipt, setReceipt] = useState(null),
     [busy, setBusy] = useState(false),
@@ -411,6 +412,11 @@ export default function BookingPanel({
           onError={onError}
           refresh={refresh}
           onResolved={onResolved}
+          initialRecordId={
+            initialRecord?.date === date && initialRecord.scopeId === scope
+              ? initialRecord.recordId
+              : undefined
+          }
         />
       )}
       {review && (

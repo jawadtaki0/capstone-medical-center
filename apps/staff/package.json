@@ -27,6 +27,14 @@
   "build": {
     "appId": "org.capstone.cedar.staff",
     "productName": "Cedar Staff Development",
+    "protocols": [
+      {
+        "name": "Cedar Staff Activity",
+        "schemes": [
+          "cedar-staff"
+        ]
+      }
+    ],
     "directories": {
       "output": "release"
     },

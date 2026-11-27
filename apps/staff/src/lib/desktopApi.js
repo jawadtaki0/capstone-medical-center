@@ -13,31 +13,36 @@ export function createDesktopApi(bridge) {
     Object.fromEntries(
       Object.entries(bridge)
         .filter(([, action]) => typeof action === "function")
-        .map(([name, action]) => [
-          name,
-          async (payload) => {
-            let reply;
-            try {
-              reply = await action(payload);
-            } catch {
-              throw unavailable();
-            }
-            if (!reply || typeof reply.ok !== "boolean") throw unavailable();
-            if (!reply.ok) {
-              const code =
-                typeof reply.error?.code === "string" &&
-                /^[A-Za-z0-9_]{1,64}$/.test(reply.error.code)
-                  ? reply.error.code
-                  : "INVALID_ACTION";
-              const message =
-                typeof reply.error?.message === "string"
-                  ? reply.error.message
-                  : "This application action was refused.";
-              throw Object.assign(new Error(message), { code });
-            }
-            return reply.result;
-          },
-        ]),
+        .map(([name, action]) =>
+          name === "onActivityHandoff"
+            ? [name, action]
+            : [
+                name,
+                async (payload) => {
+                  let reply;
+                  try {
+                    reply = await action(payload);
+                  } catch {
+                    throw unavailable();
+                  }
+                  if (!reply || typeof reply.ok !== "boolean")
+                    throw unavailable();
+                  if (!reply.ok) {
+                    const code =
+                      typeof reply.error?.code === "string" &&
+                      /^[A-Za-z0-9_]{1,64}$/.test(reply.error.code)
+                        ? reply.error.code
+                        : "INVALID_ACTION";
+                    const message =
+                      typeof reply.error?.message === "string"
+                        ? reply.error.message
+                        : "This application action was refused.";
+                    throw Object.assign(new Error(message), { code });
+                  }
+                  return reply.result;
+                },
+              ],
+        ),
     ),
   );
 }

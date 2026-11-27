@@ -115,6 +115,9 @@ export async function bookingEmailFailures(db, key) {
                 [completed]: 1,
                 [started]: 1,
                 status: 1,
+                bookingId: 1,
+                noticeRequestId: 1,
+                owner: 1,
               },
             },
           )
@@ -128,6 +131,8 @@ export async function bookingEmailFailures(db, key) {
               ? "cancellation"
               : "reschedule",
           state: entry[state] === "sending" ? "unknown" : entry[state],
+          owner: entry.owner,
+          bookingId: entry.bookingId ?? entry.noticeRequestId,
           ...(entry[state] === "failed" && {
             retry: bookingRetryToken(key, {
               kind,
@@ -139,8 +144,51 @@ export async function bookingEmailFailures(db, key) {
       },
     ),
   );
-  return failures
+  const recent = failures
     .flat()
     .sort((a, b) => +b.at - +a.at)
     .slice(0, 20);
+  const references = [
+    ...new Set(recent.map(({ bookingId }) => bookingId).filter(Boolean)),
+  ];
+  const linked = references.length
+    ? await db
+        .collection("website_requests")
+        .find({ _id: { $in: references } }, { projection: { owner: 1 } })
+        .toArray()
+    : [];
+  const owners = new Map(linked.map(({ _id, owner }) => [_id, owner]));
+  const accounts = [
+    ...new Set(
+      recent
+        .map((item) => (item.owner ?? owners.get(item.bookingId))?.accountId)
+        .filter(Boolean),
+    ),
+  ];
+  const verified = accounts.length
+    ? await db
+        .collection("patient_accounts")
+        .find(
+          { _id: { $in: accounts }, emailVerifiedAt: { $type: "date" } },
+          {
+            projection: { email: 1, "profiles.id": 1, "profiles.revokedAt": 1 },
+          },
+        )
+        .toArray()
+    : [];
+  const contacts = new Map(verified.map((account) => [account._id, account]));
+  return recent.map(({ owner, bookingId, ...publicEntry }) => {
+    const holder = owner ?? owners.get(bookingId);
+    const contact = contacts.get(holder?.accountId);
+    const address =
+      contact?.profiles?.some(
+        (p) => p.id === holder?.profileId && !p.revokedAt,
+      ) && typeof contact.email === "string"
+        ? /^([a-z\d])[^@]*@([a-z\d.-]+)$/iu.exec(contact.email)
+        : null;
+    return {
+      ...publicEntry,
+      ...(address && { recipientMasked: address[1] + "•••@" + address[2] }),
+    };
+  });
 }
