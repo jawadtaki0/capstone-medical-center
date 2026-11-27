@@ -337,6 +337,17 @@ export function createBookingService({
     await audit(session, context, b, "cancelled", at, b.cancellationReason);
     await afterWrite?.(session, context, b, "cancelled", at, input);
   }
+  const bookingSpecialty = (b, a) =>
+    b.specialty ??
+    resolveBookingSessions(a.events, a, b.date).find(
+      (session) =>
+        session.id === b.datedSessionId &&
+        session.professionalId === b.professionalId,
+    )?.specialty;
+  const datedBooking = (b, a) => ({
+    ...dto(b),
+    specialty: bookingSpecialty(b, a),
+  });
   const requestFields = [
     "patientId",
     "patientRevision",
@@ -565,7 +576,9 @@ export function createBookingService({
           (b) => b.date > clock.date || b.endTime > clock.time,
         );
         return {
-          bookings: live.slice(0, 20).map(dto),
+          bookings: live
+            .slice(0, 20)
+            .map((booking) => datedBooking(booking, a)),
           more: found.length > 20,
         };
       }),
@@ -628,13 +641,7 @@ export function createBookingService({
         if (!p)
           throw fail("patient_missing", "Select an existing patient.", 404);
         const s = selected(a, input, at);
-        const specialty =
-          old.specialty ??
-          resolveBookingSessions(a.events, a, old.date).find(
-            (session) =>
-              session.id === old.datedSessionId &&
-              session.professionalId === old.professionalId,
-          )?.specialty;
+        const specialty = bookingSpecialty(old, a);
         if (
           s.professionalId !== old.professionalId &&
           (!specialty || specialty !== s.specialty)
@@ -722,7 +729,9 @@ export function createBookingService({
           .maxTimeMS(2000)
           .toArray();
         return {
-          bookings: found.slice(0, 50).map(dto),
+          bookings: found
+            .slice(0, 50)
+            .map((booking) => datedBooking(booking, a)),
           nextCursor: found.length > 50 ? found[49].bookingNumber : null,
           canCancel: canBook(context, a, scopeId),
         };
