@@ -19,6 +19,8 @@ let f,
   api,
   date,
   failEvent = false;
+const collectionPrefix =
+  "closeout_review_" + randomUUID().replaceAll("-", "") + "_";
 const key = randomBytes(32),
   config = {
     key,
@@ -40,7 +42,10 @@ const good = (r) => {
 const post = (action, body, token = admin.token) =>
   f.request(`/website-requests/${action}`, { method: "POST", token, body });
 before(async () => {
-  f = await createSecurityFixture({ requestIntegration: config });
+  f = await createSecurityFixture({
+    requestIntegration: config,
+    collectionPrefix,
+  });
   await ensureIntakeIndexes(f.db);
   await ensureRequestIndexes(f.db);
 });
@@ -162,12 +167,13 @@ async function confirmation(r) {
     },
   };
 }
-test("only Admin and explicitly granted Receptionist process private requests; mixed roles do not confer grants", async () => {
+test("Admin and assigned Clinic staff process requests within their grants", async () => {
   const r = await submitted();
   for (const [roles, grant, ok] of [
     [["Receptionist"], false, false],
     [["Receptionist"], true, true],
-    [["Clinic Admin"], true, false],
+    [["Clinic Admin"], true, true],
+    [["Clinic Admin"], false, false],
     [["Lab Admin"], true, false],
     [["Lab Admin", "Receptionist"], false, false],
     [["Clinic Admin", "Receptionist"], true, true],
@@ -571,6 +577,7 @@ test("owned separate API-service processes recover pending delivery without dupl
         child.send({
           type: "run",
           token: admin.token,
+          collectionPrefix,
           now: f.clock(),
           config: {
             key: key.toString("base64url"),
@@ -725,8 +732,9 @@ test("patient intake, notes and booking references never enter public snapshot d
       notes: "PRIVATE REQUEST NOTE",
     }),
   );
-  const { buildDelivery } =
-    await import("../../../shared/publication-contract.mjs");
+  const { buildDelivery } = await import(
+    "../../../shared/publication-contract.mjs"
+  );
   const state = await f.db
     .collection("operational_state")
     .findOne({ _id: "working" });
@@ -744,4 +752,103 @@ test("patient intake, notes and booking references never enter public snapshot d
     "PRIVATE REQUEST NOTE",
   ])
     assert.equal(json.includes(value), false);
+});
+
+test("A Staff move keeps the original website reference pointed at the replacement", async () => {
+  await a.save("sessions", {
+    id: "session:linked-move",
+    scopeId: "clinic:synthetic",
+    professionalId: a.profile.id,
+    weekday: 1,
+    startTime: "11:30",
+    endTime: "12:30",
+    capacity: 2,
+    status: "active",
+    appointmentRequired: false,
+  });
+  good(await a.publish(date));
+  const { receipt, request } = await linked("Linkedmove");
+  const original = good(
+    await post("confirm", await confirmation(request)),
+  ).request;
+  good(await post("refresh", {}));
+  const staff = (action, body) =>
+    f.request("/bookings/" + action, {
+      method: "POST",
+      token: admin.token,
+      body,
+    });
+  const target = good(await staff("sessions", { date })).sessions.find(
+    (s) => s.sourceSessionId === "session:linked-move",
+  );
+  const moved = good(
+    await staff("reschedule", {
+      bookingId: original.bookingId,
+      date,
+      scopeId: target.scopeId,
+      sourceSessionId: target.sourceSessionId,
+      sessionVersion: target.version,
+      idempotencyKey: randomUUID(),
+      publicReason: "other",
+    }),
+  );
+  good(await post("refresh", {}));
+  good(await post("refresh", {}));
+  const actual = await api.track(receipt.trackingToken, "synthetic-check");
+  assert.equal(actual.reference, receipt.reference);
+  assert.equal(actual.status, "confirmed");
+  assert.equal(actual.startTime, "11:30");
+  assert.equal(actual.bookingReference, moved.booking.bookingNumber);
+  assert.equal(
+    await f.db.collection("website_request_notices").countDocuments({
+      requestId: receipt.requestId,
+      kind: "reschedule_result",
+    }),
+    1,
+  );
+});
+
+test("An assistant-reviewed move records the authenticated confirmer", async () => {
+  await a.save("sessions", {
+    id: "session:assistant-move",
+    scopeId: "clinic:synthetic",
+    professionalId: a.profile.id,
+    weekday: 1,
+    startTime: "13:00",
+    endTime: "14:00",
+    capacity: 1,
+    status: "active",
+    appointmentRequired: false,
+  });
+  good(await a.publish(date));
+  const { request } = await linked("Assistantmove");
+  const original = good(await post("confirm", await confirmation(request))).request;
+  const staff = (action, body) =>
+    f.request("/bookings/" + action, {
+      method: "POST",
+      token: admin.token,
+      body,
+    });
+  const target = good(await staff("sessions", { date })).sessions.find(
+    (entry) => entry.sourceSessionId === "session:assistant-move",
+  );
+  const input = {
+    bookingId: original.bookingId,
+    date,
+    scopeId: target.scopeId,
+    sourceSessionId: target.sourceSessionId,
+    idempotencyKey: randomUUID(),
+    publicReason: "other",
+  };
+  assert.equal((await staff("reschedule-assistant", input)).status, 400);
+  const approved = { ...input, sessionVersion: target.version };
+  const moved = good(await staff("reschedule-assistant", approved));
+  assert.equal(good(await staff("reschedule-assistant", approved)).replayed, true);
+  const change = await f.db.collection("booking_changes").findOne({
+    bookingId: moved.booking.id,
+    action: "rescheduled",
+  });
+  assert.ok(change.actorId);
+  assert.equal(change.source, "staff_ai");
+  assert.equal(change.confirmedBy, change.actorId);
 });

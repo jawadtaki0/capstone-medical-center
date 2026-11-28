@@ -30,6 +30,20 @@ export default function App({ api = desktopApi }) {
   const [user, setUser] = useState(null);
   const [session, setSession] = useState(null);
   const [workspace, setWorkspace] = useState(null);
+  const [activityLaunch, setActivityLaunch] = useState(() => ({
+    url: new URLSearchParams(globalThis.location?.search).get("activity"),
+    version: 0,
+  }));
+  useEffect(
+    () =>
+      api?.onActivityHandoff?.((url) => {
+        setActivityLaunch((previous) => ({
+          url,
+          version: previous.version + 1,
+        }));
+      }),
+    [api],
+  );
   const [backupCodes, setBackupCodes] = useState([]);
   const [now, setNow] = useState(Date.now);
   const [verification, setVerification] = useState(false);
@@ -531,6 +545,13 @@ export default function App({ api = desktopApi }) {
             {step === "workspace" && user && workspace ? (
               <Workspace
                 api={api}
+                activityLaunch={activityLaunch}
+                onSignOut={() =>
+                  perform(async () => {
+                    forgetAccess();
+                    await api.signOut();
+                  })
+                }
                 onError={handleError}
                 onSensitiveAction={sensitiveAction}
                 user={user}

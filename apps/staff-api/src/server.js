@@ -1,3 +1,6 @@
+import { rescheduleSocketPath } from "../../../shared/reschedule-connection.mjs";
+import { loadStaffRescheduleEnrollment } from "./reschedule-enrollment.js";
+import { startRescheduleConnection } from "./reschedule-connection.js";
 import {
   loadRequestConfig,
   createRequestTransport,
@@ -27,6 +30,9 @@ export function createAuthorityLifecycle({
   log = () => {},
   publicationConfig = loadPublicationConfig,
   makePublicationWorker = createPublicationWorker,
+  loadRequests = loadRequestConfig,
+  loadBridge = loadStaffRescheduleEnrollment,
+  connectBridge = startRescheduleConnection,
 } = {}) {
   let current;
   let refreshPromise;
@@ -42,6 +48,7 @@ export function createAuthorityLifecycle({
   async function dispose(candidate) {
     if (!candidate) return;
     try {
+      candidate.rescheduleConnection?.stop();
       await candidate.requestWorker?.stop().catch(() => {});
       await candidate.worker?.stop().catch(() => {});
       await candidate.connection.client.close();
@@ -133,7 +140,7 @@ export function createAuthorityLifecycle({
       let requestIntegration = null;
       try {
         const requestConfig =
-          database === "capstone_staff_dev" ? await loadRequestConfig() : null;
+          database === "capstone_staff_dev" ? await loadRequests() : null;
         if (requestConfig) {
           await ensureRequestIndexes(connection.db);
           requestIntegration = {
@@ -146,6 +153,14 @@ export function createAuthorityLifecycle({
           "Website request configuration unavailable; other staff functions remain available.",
         );
       }
+      let enrollment = null;
+      if (requestIntegration?.mode === "normal-hosted") {
+        try {
+          enrollment = await loadBridge();
+        } catch {
+          log("Staff reschedule bridge enrollment needs operator review.");
+        }
+      }
       candidate.app = makeApp({
         ...connection,
         vault: candidate.vault,
@@ -153,7 +168,17 @@ export function createAuthorityLifecycle({
         demoMode: true,
         publicationDeliveryConfigured: Boolean(delivery),
         publicationDeliveryBlocked,
+        operationsEnrollment: enrollment,
       });
+      if (enrollment) {
+        const url = new URL(rescheduleSocketPath, requestIntegration.apiOrigin);
+        url.protocol = "wss:";
+        candidate.rescheduleConnection = connectBridge({
+          ...enrollment,
+          url: url.href,
+          process: candidate.app.locals.processPatientReschedule,
+        });
+      }
       await reconcileQueue(candidate);
       if (requestIntegration)
         candidate.requestWorker = (

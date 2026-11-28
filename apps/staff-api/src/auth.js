@@ -1,3 +1,11 @@
+import { activityHandoff } from "../../../shared/activity-handoff.mjs";
+import {
+  readActivity,
+  activityCsv,
+  auditActivityIntegrity,
+} from "./activity-history.js";
+import { issueOperationsAccess } from "../../../shared/operations-access.mjs";
+import { rescheduleEnrollment } from "../../../shared/reschedule-connection.mjs";
 import { createWebsiteRequestService } from "./website-requests.js";
 import { createOperationalSummaryService } from "./operational-summary.js";
 import {
@@ -149,6 +157,7 @@ export function createAuthService({
   publicationDeliveryBlocked = false,
   assistantMatcher = null,
   labEnabled = false,
+  operationsEnrollment,
 }) {
   if (!db || !client?.startSession || !vault?.encrypt || !vault?.decrypt)
     throw unavailable();
@@ -733,7 +742,13 @@ export function createAuthService({
 
   // Health/setup validation must not touch unrelated registry collections.
   // Initialize private services only when their named authenticated route is used.
-  let bookings, patients, websiteRequests, queue, lab, assistant, assistantChats;
+  let bookings,
+    patients,
+    websiteRequests,
+    queue,
+    lab,
+    assistant,
+    assistantChats;
   const operations = createOperationsService({
     db,
     transaction,
@@ -892,6 +907,9 @@ export function createAuthService({
         guard,
         authenticated,
         now,
+        patientMoveCutoffMinutes: Number(
+          process.env.CEDAR_PATIENT_CANCEL_CUTOFF_MINUTES ?? 120,
+        ),
         afterWrite: requestIntegration
           ? (...args) => this.websiteRequests.bookingNotice(...args)
           : undefined,
@@ -1727,6 +1745,153 @@ export function createAuthService({
         );
         await audit(session, "sign_out", account._id);
         return { signedOut: true };
+      });
+    },
+    async activityHistory(token, input) {
+      return transaction(async (session) => {
+        const context = await authenticated(session, token, now());
+        if (context.failure) return context;
+        const { account } = context;
+        if (
+          !input ||
+          Object.keys(input).some(
+            (key) =>
+              ![
+                "query",
+                "source",
+                "action",
+                "range",
+                "recordId",
+                "csv",
+                "reveal",
+                "integrity",
+                "handoff",
+              ].includes(key),
+          ) ||
+          ["query", "source", "action", "range", "recordId"].some(
+            (key) =>
+              input[key] !== undefined &&
+              (typeof input[key] !== "string" || input[key].length > 120),
+          )
+        )
+          throw new StaffError(
+            "activity_input",
+            "Invalid activity filters.",
+            400,
+          );
+        const admin = account.roles.includes("Admin");
+        if ((input.csv || input.reveal || input.integrity) && !admin)
+          throw new StaffError(
+            "permission_denied",
+            "Administrator access required.",
+            403,
+          );
+        if (input.integrity === true)
+          return auditActivityIntegrity(db, session);
+        if (input.handoff !== undefined) {
+          const filters = activityHandoff(input.handoff);
+          if (!filters || Object.keys(input).length !== 1)
+            throw new StaffError(
+              "activity_input",
+              "Invalid activity handoff.",
+              400,
+            );
+          return { items: await readActivity(db, session, account, filters) };
+        }
+        if (input.reveal) {
+          if (!input.recordId)
+            throw new StaffError("activity_input", "Choose a record.", 400);
+          const record =
+            (await db
+              .collection("bookings")
+              .findOne(
+                { _id: input.recordId },
+                { session, projection: { patientName: 1 } },
+              )) ??
+            (await db
+              .collection("lab_orders")
+              .findOne(
+                { _id: input.recordId },
+                { session, projection: { patientName: 1 } },
+              ));
+          const websiteRequest = record
+            ? null
+            : await db.collection("website_request_inbox").findOne(
+                {
+                  _id: input.recordId,
+                  source: { $ne: "phone" },
+                  purgedAt: { $exists: false },
+                },
+                {
+                  session,
+                  projection: {
+                    "patient.firstName": 1,
+                    "patient.lastName": 1,
+                  },
+                },
+              );
+          if (!record && !websiteRequest)
+            throw new StaffError(
+              "activity_missing",
+              "Record unavailable.",
+              404,
+            );
+          await audit(
+            session,
+            "activity_name_revealed",
+            account._id,
+            "success",
+            input.recordId,
+          );
+          return {
+            display:
+              record?.patientName ??
+              [
+                websiteRequest?.patient.firstName,
+                websiteRequest?.patient.lastName,
+              ]
+                .filter(Boolean)
+                .join(" "),
+          };
+        }
+        const items = await readActivity(db, session, account, input);
+        if (input.csv) {
+          await audit(session, "activity_exported", account._id);
+          return { csv: activityCsv(items) };
+        }
+        return { items };
+      });
+    },
+    async operationsAccess(token) {
+      return transaction(async (session) => {
+        const context = await authenticated(session, token, now());
+        if (context.failure) return context;
+        if (!context.account.roles.includes("Admin"))
+          throw new StaffError(
+            "permission_denied",
+            "Administrator access required.",
+            403,
+          );
+        const enrollment =
+          operationsEnrollment ??
+          (operationsEnrollment === undefined &&
+          db.databaseName === "capstone_staff_test"
+            ? rescheduleEnrollment(process.env)
+            : null);
+        if (!enrollment)
+          throw new StaffError(
+            "operations_unavailable",
+            "Website Operations is not configured.",
+            503,
+          );
+        const access = issueOperationsAccess(
+          context.account.roles,
+          enrollment,
+          +now(),
+          context.account._id,
+        );
+        await audit(session, "website_operations_access", context.account._id);
+        return { access };
       });
     },
     async workspace(token) {

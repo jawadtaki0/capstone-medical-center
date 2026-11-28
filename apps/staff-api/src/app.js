@@ -29,6 +29,7 @@ export function createApp({
   publicationDeliveryConfigured = false,
   publicationDeliveryBlocked = false,
   assistantMatcher = createMatcher(),
+  operationsEnrollment,
 } = {}) {
   const app = express();
   const labEnabled = Boolean(
@@ -52,8 +53,11 @@ export function createApp({
           publicationDeliveryBlocked,
           assistantMatcher,
           labEnabled,
+          operationsEnrollment,
         })
       : null;
+  app.locals.processPatientReschedule = (command) =>
+    auth.bookings.processPatientReschedule(command);
   app.locals.websiteRequests = () => auth?.websiteRequests;
   app.locals.reconcileQueue = () => auth?.queue.reconcile();
   app.disable("x-powered-by");
@@ -183,6 +187,16 @@ export function createApp({
     "/auth/logout",
     route((service, request) => service.logout(bearer(request))),
   );
+  app.post(
+    "/activity/history",
+    route((service, request) =>
+      service.activityHistory(bearer(request), request.body),
+    ),
+  );
+  app.post(
+    "/operations/access",
+    route((service, request) => service.operationsAccess(bearer(request))),
+  );
   app.get(
     "/workspace",
     route((service, request) => service.workspace(bearer(request))),
@@ -225,6 +239,12 @@ export function createApp({
       ),
     );
   }
+  app.post(
+    "/bookings/reschedule-assistant",
+    route((service, request) =>
+      service.bookings.reschedule(bearer(request), request.body, "staff_ai"),
+    ),
+  );
   for (const action of [
     "list",
     "notices",

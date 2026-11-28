@@ -1,3 +1,4 @@
+import OperationsPage from "./admin/operations/OperationsPage.jsx";
 import "./pages/publicInteriors.css";
 import WebsiteRequestPage from "./pages/WebsiteRequestPage.jsx";
 import { accountRequest } from "./patient-account-client.js";
@@ -38,10 +39,12 @@ export default function App() {
     let current = true;
     accountRequest("session").then(
       (result) => {
-        if (current) setAccount((value) => value === undefined ? result.account : value);
+        if (current)
+          setAccount((value) => (value === undefined ? result.account : value));
       },
       () => {
-        if (current) setAccount((value) => value === undefined ? null : value);
+        if (current)
+          setAccount((value) => (value === undefined ? null : value));
       },
     );
     return () => {
@@ -117,6 +120,7 @@ export default function App() {
     setPreviewAction(action);
     dialog.current?.showModal();
   }
+  if (pathname === "/admin/operations") return <OperationsPage />;
   return (
     <>
       <PublicShell

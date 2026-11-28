@@ -34,6 +34,21 @@ const COMMANDS = [
   ["book_help", "book\\b|احجز "],
 ].map(([topic, verb]) => [topic, new RegExp(`${OPENING}(${verb})`)]);
 
+const operationalCues = [
+  [
+    "lab_collect_help",
+    /\b(?:receive|received|receipt|collect(?:ed)?)\b.{0,30}\b(?:specimen|sample)\b|(?:استلم|استلام|استلمنا|اخدنا|جمع).{0,18}عين[هة]/,
+  ],
+  [
+    "lab_order_help",
+    /\b(?:log|creat\w*|open|start|enter|add|register)\b.{0,24}\b(?:lab(?:oratory)?\s+(?:request|order)|(?:request|order)\s+for\s+(?:a\s+)?(?:lab|test))\b|(?:اضيف|ضيف|اعمل|انشئ|سجل).{0,23}(?:طلب مختبر|طلب فحص|طلب تحاليل)/,
+  ],
+  [
+    "patient_help",
+    /\b(?:look\s*up|locate|search(?:\s+for)?|find)\b.{0,26}\b(?:patient|patient file)\b|(?:دور|ابحث|لاقي|فتش).{0,22}(?:مريض|ملف المريض)/,
+  ],
+];
+
 export async function routeMessage(message, matcher) {
   const language = detectLanguage(message),
     text = plain(message);
@@ -67,6 +82,8 @@ export async function routeMessage(message, matcher) {
   const command =
     !LAB_WORDS.test(text) && COMMANDS.find(([, pattern]) => pattern.test(text));
   if (command) return result("topic", command[0]);
+  const operational = operationalCues.find(([, pattern]) => pattern.test(text));
+  if (operational) return result("topic", operational[0]);
   if (!matcher) return result("unavailable");
   // Names and dates say who and when, not what is wanted.
   const ranked = await matcher.rank(withoutDetails(message));

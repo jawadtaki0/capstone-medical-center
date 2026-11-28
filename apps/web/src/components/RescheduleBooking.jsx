@@ -1,0 +1,253 @@
+import { useEffect, useRef, useState } from "react";
+import { accountRequest } from "../patient-account-client.js";
+
+const waiting = new Set(["queued", "in_flight"]);
+
+export default function RescheduleBooking({
+  reference,
+  profileId,
+  proof,
+  ar,
+  onCommitted,
+}) {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState(null);
+  const [choice, setChoice] = useState(null);
+  const [date, setDate] = useState("");
+  const [id, setId] = useState(null);
+  const [checkedId, setCheckedId] = useState(null);
+  const [reviewAgain, setReviewAgain] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const t = (en, arabic) => (ar ? arabic : en);
+  const send = (input, signal) =>
+    accountRequest(
+      proof ? "guest-reschedule" : "reschedule-booking",
+      { ...(proof ? { proof } : { reference, profileId }), ...input },
+      signal,
+    );
+  const result =
+    data?.last && (!reviewAgain || id || waiting.has(data.last.status))
+      ? data.last
+      : null;
+  const pending = waiting.has(result?.status);
+  const observed = useRef(null);
+  useEffect(() => {
+    if (result?.status === "committed" && observed.current !== result.id) {
+      observed.current = result.id;
+      onCommitted?.(result.appointment);
+    }
+  }, [result, onCommitted]);
+  useEffect(() => {
+    if (!open) return;
+    const abort = new AbortController();
+    const read = () =>
+      send(
+        {
+          action: "read",
+          ...(date ? { date } : {}),
+          ...(id ? { id } : {}),
+        },
+        abort.signal,
+      ).then(
+        (value) => {
+          if (!abort.signal.aborted) {
+            setData(value);
+            setCheckedId(id);
+            setError(false);
+          }
+        },
+        () => {
+          if (!abort.signal.aborted) setError(true);
+        },
+      );
+    void read();
+    const timer =
+      pending || (id && !result) ? setInterval(read, 7000) : undefined;
+    return () => {
+      abort.abort();
+      clearInterval(timer);
+    };
+  }, [open, date, id, pending, result?.status, proof, reference, profileId]);
+
+  async function confirm() {
+    const key = id ?? crypto.randomUUID();
+    setCheckedId(null);
+    setBusy(true);
+    try {
+      const last = await send({
+        action: "submit",
+        id: key,
+        confirmed: true,
+        ...choice,
+      });
+      setData((current) => ({ ...current, last }));
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setId(key);
+      setBusy(false);
+    }
+  }
+  const format = (slot) => (
+    <bdi dir="ltr">
+      {slot.date} · {slot.startTime}–{slot.endTime}
+    </bdi>
+  );
+  const original = data?.original;
+  return (
+    <section lang={ar ? "ar" : "en"} dir={ar ? "rtl" : "ltr"}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("Reschedule booking", "تغيير وقت الموعد")}
+      </button>
+      {open && (
+        <>
+          {!data && !error && (
+            <p role="status">{t("Loading booking…", "جارٍ تحميل الموعد…")}</p>
+          )}
+          {error && (
+            <p role="alert">
+              {t(
+                "The change could not be verified. Check its status or contact Reception.",
+                "تعذّر التحقق من التغيير. تحقّق من حالته أو تواصل مع الاستقبال.",
+              )}
+            </p>
+          )}
+          {original && (
+            <p>
+              {t("Current appointment", "الموعد الحالي")} ·{" "}
+              <bdi>{original.professional}</bdi> · {format(original)}
+            </p>
+          )}
+          {pending && (
+            <>
+              <p role="status">
+                {t(
+                  "Request received. The clinic is confirming.",
+                  "تم استلام الطلب. العيادة تتحقّق من التغيير.",
+                )}
+              </p>
+              <p>
+                {t(
+                  "Your original appointment stays in place while you wait.",
+                  "يبقى موعدك الأصلي قائمًا أثناء الانتظار.",
+                )}
+              </p>
+              {data.staff === "offline" && (
+                <p>
+                  {t(
+                    "Staff is offline. The clinic will check this when Staff reconnects.",
+                    "الموظفون غير متصلين. ستراجع العيادة الطلب بعد إعادة الاتصال.",
+                  )}
+                </p>
+              )}
+            </>
+          )}
+          {result?.status === "committed" && (
+            <p role="status">
+              {t("Rescheduled", "تم تغيير وقت الموعد")} ·{" "}
+              {format(result.appointment)}
+            </p>
+          )}
+          {result?.status === "rejected" && (
+            <p role="status">
+              {{
+                expired: t("The request expired.", "انتهت صلاحية الطلب."),
+                slot_taken: t(
+                  "That time is no longer available.",
+                  "لم يعد الوقت المطلوب متاحًا.",
+                ),
+                outside_schedule: t(
+                  "That time is outside the published schedule.",
+                  "الوقت المطلوب خارج الجدول المنشور.",
+                ),
+              }[result.reason] ??
+                t(
+                  "The clinic could not confirm the change.",
+                  "تعذّر على العيادة تأكيد التغيير.",
+                )}
+            </p>
+          )}
+          {data?.eligible &&
+            (result?.status === "committed" ||
+              result?.status === "rejected") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setId(null);
+                  setCheckedId(null);
+                  setDate("");
+                  setChoice(null);
+                  setReviewAgain(true);
+                }}
+              >
+                {t("Request another change", "طلب تغيير آخر")}
+              </button>
+            )}
+          {data && !data.eligible && !result && (
+            <p>
+              {t(
+                "Online rescheduling is unavailable.",
+                "تغيير وقت الموعد عبر الإنترنت غير متاح.",
+              )}
+            </p>
+          )}
+          {data?.eligible && !pending && result?.status !== "committed" && (
+            <>
+              <label>
+                {t("New appointment date", "تاريخ الموعد الجديد")}{" "}
+                <input
+                  type="date"
+                  value={date}
+                  disabled={busy || Boolean(id && !result)}
+                  onChange={(event) => {
+                    setDate(event.target.value);
+                    setChoice(null);
+                    setId(null);
+                  }}
+                />
+              </label>
+              {data.options.map((slot) => (
+                <button
+                  type="button"
+                  key={slot.sourceSessionId}
+                  disabled={busy || Boolean(id && !result)}
+                  aria-pressed={
+                    choice?.sourceSessionId === slot.sourceSessionId
+                  }
+                  onClick={() => {
+                    setChoice(slot);
+                    setId(null);
+                  }}
+                >
+                  {format(slot)}
+                </button>
+              ))}
+              {choice && (
+                <p>
+                  {t("Proposed appointment", "الموعد المقترح")} ·{" "}
+                  {format(choice)} · {t("Beirut time", "بتوقيت بيروت")}
+                </p>
+              )}
+              {choice && (!id || checkedId === id) && !result && (
+                <button type="button" disabled={busy} onClick={confirm}>
+                  {t("Confirm reschedule request", "تأكيد طلب تغيير الموعد")}
+                </button>
+              )}
+            </>
+          )}
+          {original &&
+            (pending ||
+              error ||
+              result?.status === "rejected" ||
+              !data.eligible) && (
+              <a href="/contact">
+                {t("Contact Reception", "تواصل مع الاستقبال")}
+              </a>
+            )}
+        </>
+      )}
+    </section>
+  );
+}

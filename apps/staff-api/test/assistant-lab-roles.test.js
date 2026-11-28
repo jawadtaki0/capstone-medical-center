@@ -135,7 +135,7 @@ test("Lab actions follow the server rules for every role", async () => {
       release,
     });
     assert.deepEqual(results, {
-      Admin: allowed(403, 403, 403, 200),
+      Admin: allowed(200, 200, 200, 200),
       "Lab Admin": allowed(200, 200, 200, 200),
       Receptionist: allowed(200, 200, 200, 200),
       "Clinic Admin": allowed(403, 403, 403, 403),

@@ -1,3 +1,4 @@
+import ActivityPage from "../features/activity/ActivityPage.jsx";
 import WebsiteRequests from "./WebsiteRequests.jsx";
 import RequestScreenBoundary from "./RequestScreenBoundary.jsx";
 import BookingPanel from "./BookingPanel.jsx";
@@ -35,8 +36,11 @@ export default function Workspace({
   onSensitiveAction,
   onPendingChange,
   onPasswordChanged,
+  activityLaunch,
+  onSignOut,
 }) {
-  const [view, setView] = useState("today");
+  const [view, setView] = useState(activityLaunch?.url ? "activity" : "today");
+  const handledHandoff = useRef(activityLaunch);
   const [target, setTarget] = useState({});
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState("");
@@ -182,6 +186,16 @@ export default function Workspace({
     setTarget(next);
     setView(next.view);
   }
+  useEffect(() => {
+    if (
+      activityLaunch?.url &&
+      activityLaunch !== handledHandoff.current &&
+      !busy
+    ) {
+      handledHandoff.current = activityLaunch;
+      setView("activity");
+    }
+  }, [activityLaunch, busy]);
   async function openActivity(item) {
     const version = summaryGeneration.current;
     try {
@@ -210,6 +224,44 @@ export default function Workspace({
   useEffect(() => {
     content.current?.querySelector("h1")?.focus({ preventScroll: true });
   }, [view]);
+  if (view === "activity")
+    return (
+      <ActivityPage
+        api={api}
+        roles={roles}
+        handoff={activityLaunch?.url}
+        handoffVersion={activityLaunch?.version}
+        busy={busy}
+        onSignOut={onSignOut}
+        navigate={navigate}
+        nav={[
+          "today",
+          "assistant",
+          ...(patientsAllowed ? ["patients"] : []),
+          ...(bookingsAllowed ? ["bookings"] : []),
+          ...(labAllowed ? ["lab"] : []),
+          "activity",
+          ...(capabilities.requests ? ["requests"] : []),
+        ]}
+        attention={
+          timing.warning && (
+            <div className="staff-idle-warning" role="alert">
+              <p>
+                Your session is about to expire · {timing.secondsRemaining}{" "}
+                seconds remaining
+              </p>
+              <button
+                className="staff-button staff-button-primary"
+                disabled={busy}
+                onClick={onContinue}
+              >
+                Continue session
+              </button>
+            </div>
+          )
+        }
+      />
+    );
   return (
     <div className="staff-workspace">
       <aside className="staff-sidebar" aria-label="Staff workspace navigation">
@@ -218,6 +270,7 @@ export default function Workspace({
           ["today", "Today"],
           ["assistant", "AI Assistant"],
           ["profile", "My Profile"],
+          ["activity", "Activity & History"],
           ...(capabilities.requests ? [["requests", "Website requests"]] : []),
           ...(patientsAllowed ? [["patients", "Patients"]] : []),
           ...(bookingsAllowed ? [["bookings", "Bookings"]] : []),
@@ -373,7 +426,12 @@ export default function Workspace({
             onNavigate={navigate}
           />
         ) : view === "lab" && labAllowed ? (
-          <LabPanel api={api} roles={roles} onError={onError} />
+          <LabPanel
+            api={api}
+            roles={roles}
+            onError={onError}
+            initialRecordId={target.recordId}
+          />
         ) : view === "queue" && capabilities.queue ? (
           <QueuePanel
             api={api}
@@ -383,6 +441,7 @@ export default function Workspace({
         ) : view === "bookings" && bookingsAllowed ? (
           <BookingPanel
             api={api}
+            initialRecord={target.recordId ? target : undefined}
             onError={onError}
             onPendingChange={onPendingChange}
             onResolved={() => summaryPoll.current?.refresh()}

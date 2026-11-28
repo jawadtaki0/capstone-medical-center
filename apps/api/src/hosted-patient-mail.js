@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
-import { patientLinkEmail } from "./patient-email-templates.js";
+import {
+  appointmentEmail,
+  patientLinkEmail,
+} from "./patient-email-templates.js";
 
 const address = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z0-9-]+$/i;
 const encodePart = (body) =>
@@ -57,11 +60,11 @@ async function gmailRequest(stage, url, options) {
 
 // Cancellation notices arrive written; account links use the templates.
 function mailContent({ purpose, link, language, subject, message }) {
-  if (purpose !== "booking-cancellation")
+  if (!["booking-cancellation", "booking-reschedule"].includes(purpose))
     return patientLinkEmail({ purpose, link, language });
   if (!subject || typeof subject !== "string" || !message)
     throw Error("Patient mail input unavailable.");
-  return { subject, text: message };
+  return appointmentEmail({ subject, message, language });
 }
 
 export function loadHostedPatientAccounts(
@@ -179,64 +182,67 @@ export function loadHostedPatientAccounts(
     throw Error(
       "Dedicated hosted patient mail and phone-code configuration required.",
     );
+  const patientAccountDelivery = async (input) => {
+    const { to } = input;
+    if (!address.test(to)) throw Error("Patient mail input unavailable.");
+    const { subject, text, html } = mailContent(input);
+    const accessToken = await gmailRequest(
+      "oauth",
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          refresh_token: refreshToken,
+          grant_type: "refresh_token",
+        }),
+      },
+    );
+    const boundary = `cedar-${randomUUID()}`;
+    const raw = Buffer.from(
+      [
+        `From: Cedar Medical Center <${sender}>`,
+        `To: <${to}>`,
+        `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
+        "MIME-Version: 1.0",
+        `Content-Type: multipart/alternative; boundary="${boundary}"`,
+        "",
+        `--${boundary}`,
+        "Content-Type: text/plain; charset=UTF-8",
+        "Content-Transfer-Encoding: base64",
+        "",
+        encodePart(text),
+        ...(html
+          ? [
+              `--${boundary}`,
+              "Content-Type: text/html; charset=UTF-8",
+              "Content-Transfer-Encoding: base64",
+              "",
+              encodePart(html),
+            ]
+          : []),
+        `--${boundary}--`,
+        "",
+      ].join("\r\n"),
+    ).toString("base64url");
+    await gmailRequest(
+      "send",
+      "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ raw }),
+      },
+    );
+  };
   return {
     phoneKey,
-    patientAccountDelivery: async (input) => {
-      const { to } = input;
-      if (!address.test(to)) throw Error("Patient mail input unavailable.");
-      const { subject, text, html } = mailContent(input);
-      const accessToken = await gmailRequest(
-        "oauth",
-        "https://oauth2.googleapis.com/token",
-        {
-          method: "POST",
-          body: new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            refresh_token: refreshToken,
-            grant_type: "refresh_token",
-          }),
-        },
-      );
-      const boundary = `cedar-${randomUUID()}`;
-      const raw = Buffer.from(
-        [
-          `From: Cedar Medical Center <${sender}>`,
-          `To: <${to}>`,
-          `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`,
-          "MIME-Version: 1.0",
-          `Content-Type: multipart/alternative; boundary="${boundary}"`,
-          "",
-          `--${boundary}`,
-          "Content-Type: text/plain; charset=UTF-8",
-          "Content-Transfer-Encoding: base64",
-          "",
-          encodePart(text),
-          ...(html
-            ? [
-                `--${boundary}`,
-                "Content-Type: text/html; charset=UTF-8",
-                "Content-Transfer-Encoding: base64",
-                "",
-                encodePart(html),
-              ]
-            : []),
-          `--${boundary}--`,
-          "",
-        ].join("\r\n"),
-      ).toString("base64url");
-      await gmailRequest(
-        "send",
-        "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ raw }),
-        },
-      );
-    },
+    patientAccountDelivery,
+    labReportDelivery: (draft) =>
+      patientAccountDelivery({ ...draft, purpose: "lab-report-ready" }),
   };
 }

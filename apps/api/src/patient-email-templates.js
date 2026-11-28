@@ -5,6 +5,26 @@ import {
 } from "../../../shared/cedar-email-layout.mjs";
 
 export const patientLinkLifetimeMinutes = 30;
+
+export function appointmentEmail({ subject, message, language }) {
+  const ar =
+    language === "ar" || (!language && /^\p{Script=Arabic}/u.test(subject));
+  return {
+    subject,
+    text: message,
+    html: cedarEmailLayout({
+      heading: subject,
+      preview: subject,
+      language: ar ? "ar" : "en",
+      brand: ar ? "مركز سيدر الطبي" : "Cedar Medical Center",
+      body: message
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => paragraph(line))
+        .join(""),
+    }),
+  };
+}
 const messages = {
   "lab-report-ready": {
     en: [

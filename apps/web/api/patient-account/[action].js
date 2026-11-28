@@ -26,6 +26,8 @@ const actions = new Set([
   "lab-report",
   "book",
   "cancel-booking",
+  "reschedule-booking",
+  "guest-reschedule",
   "guest-cancellation",
   "guest-cancel-booking",
   "phone-request",

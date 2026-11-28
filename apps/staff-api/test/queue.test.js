@@ -105,7 +105,7 @@ async function assign(user, scopeIds = ["clinic:synthetic"]) {
     .insertOne({ _id: user.id, id: user.id, scopeIds, revision: 1 });
 }
 
-test("only current Admin, assigned Clinic Admin and clinic Receptionist can view/check in; ordinary booking permissions stay unchanged", async () => {
+test("Clinic grants scope Queue and cancellation access, and an arrived booking cannot be cancelled", async () => {
   const b = await reserve();
   f.advance(1000);
   for (const [roles, ids, allowed] of [
@@ -135,12 +135,30 @@ test("only current Admin, assigned Clinic Admin and clinic Receptionist can view
         (
           await bookingPost(
             "cancel",
-            { bookingId: b.id, reason: "Not ordinary booking authority" },
+            {
+              bookingId: b.id,
+              reason: "Fictional cancellation after check-in",
+            },
             u.token,
           )
         ).status,
-        403,
+        allowed ? 409 : 403,
+        `${roles} cancel arrived booking`,
       );
+      if (allowed) {
+        const confirmed = await reserve("ClinicCancellation");
+        const cancelled = good(
+          await bookingPost(
+            "cancel",
+            {
+              bookingId: confirmed.id,
+              reason: "Fictional cancellation before arrival",
+            },
+            u.token,
+          ),
+        );
+        assert.equal(cancelled.booking.status, "cancelled");
+      }
     }
   }
   assert.equal(
@@ -775,9 +793,9 @@ test("arrival admissions share last ordinary place atomically; extras keep ordin
 test("admission roles, restrictions, unset limits, duplicate identity and audit rollback fail without orphan records", async () => {
   f.advance(1000);
   const clinic = await signInSynthetic(f, ["Clinic Admin"]);
-  await assign(clinic);
   const input = await arrivalInput("One");
   assert.equal((await post("admit", input, clinic.token)).status, 403);
+  await assign(clinic);
   await admissionLimit(null);
   assert.equal(
     (await post("admit", input)).body.error.code,
@@ -795,7 +813,7 @@ test("admission roles, restrictions, unset limits, duplicate identity and audit 
   assert.equal(await f.db.collection("bookings").countDocuments(), 0);
   assert.equal(await f.db.collection("queue_receipts").countDocuments(), 0);
   await f.restart();
-  const saved = good(await post("admit", input));
+  const saved = good(await post("admit", input, clinic.token));
   assert.equal(
     (
       await post("admit", {

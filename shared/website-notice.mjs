@@ -1,3 +1,4 @@
+import { patientRescheduleMessage } from "./patient-reschedule-message.mjs";
 import { patientCancellationMessage } from "./patient-cancellation-message.mjs";
 import { REQUEST_REASONS } from "./website-request-contract.mjs";
 export function websiteNoticeLocationText(localReviewOnly = true) {
@@ -23,10 +24,23 @@ export function websiteNoticeText(
     reason,
     trackingLink,
     guestCancellationLink,
+    move,
     contact,
   },
   language,
 ) {
+  if (status === "cancelled")
+    return patientRescheduleMessage(
+      {
+        status,
+        initiatedBy: "staff",
+        contact,
+        original: { date, startTime, endTime, professional },
+      },
+      language,
+    ).text;
+  if (status === "reschedule_result")
+    return patientRescheduleMessage({ ...move, contact }, language).text;
   if (status === "cancelled_by_patient")
     return patientCancellationMessage(
       { professional, date, startTime, endTime, contact },

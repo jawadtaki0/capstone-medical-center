@@ -18,7 +18,8 @@ const good = (r) => {
 };
 before(async () => {
   f = await createSecurityFixture({
-    collectionPrefix: "closeout_review_" + randomUUID().replaceAll("-", "") + "_",
+    collectionPrefix:
+      "closeout_review_" + randomUUID().replaceAll("-", "") + "_",
   });
 });
 beforeEach(async () => {
@@ -710,5 +711,215 @@ test("publication rejects removal, closure, restriction changes and professional
   assert.equal(
     await f.db.collection("bookings").countDocuments({ status: "confirmed" }),
     1,
+  );
+});
+
+test("A Clinic move reserves a same-specialty target and records the two appointments once", async () => {
+  const source = await patient();
+  for (const [id, specialty, startTime] of [
+    ["same", "Dentistry", "11:15"],
+    ["different", "Cardiology", "13:15"],
+  ]) {
+    await authority.save("professionals", {
+      id: "doctor:" + id,
+      name: "Dr. Fixture " + id,
+      specialty,
+      kind: "doctor",
+      gender: "male",
+      active: true,
+      scopeIds: ["clinic:synthetic"],
+    });
+    await authority.save("sessions", {
+      id: "session:" + id,
+      scopeId: "clinic:synthetic",
+      professionalId: "doctor:" + id,
+      weekday: 1,
+      startTime,
+      endTime: startTime.replace("15", "45"),
+      capacity: 2,
+      status: "active",
+      appointmentRequired: false,
+    });
+  }
+  good(await authority.publish(date));
+  const booking = good(
+    await post("confirm", admin.token, await request(source)),
+  ).booking;
+  async function moveTo(target, on = date) {
+    const row = good(
+      await post("sessions", admin.token, { date: on }),
+    ).sessions.find((x) => x.sourceSessionId === "session:" + target);
+    return {
+      bookingId: booking.id,
+      scopeId: row.scopeId,
+      date: row.date,
+      sourceSessionId: row.sourceSessionId,
+      sessionVersion: row.version,
+      idempotencyKey: randomUUID(),
+    };
+  }
+  await f.db
+    .collection("bookings")
+    .updateOne({ _id: booking.id }, { $unset: { specialty: "" } });
+  const dated = good(
+    await post("list", admin.token, { date, scopeId: "clinic:synthetic" }),
+  );
+  assert.equal(dated.bookings[0].specialty, "Dentistry");
+  const upcoming = good(
+    await post("upcoming", admin.token, { query: booking.bookingNumber }),
+  );
+  assert.equal(upcoming.bookings[0].specialty, "Dentistry");
+
+  const stale = await moveTo("same");
+  const denied = await post("reschedule", admin.token, {
+    ...stale,
+    sessionVersion: "0".repeat(64),
+  });
+  assert.equal(denied.body.error?.code, "booking_stale");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: booking.id })).status,
+    "confirmed",
+  );
+  const wrong = await post(
+    "reschedule",
+    admin.token,
+    await moveTo("different"),
+  );
+  assert.equal(wrong.body.error?.code, "booking_specialty");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: booking.id })).status,
+    "confirmed",
+  );
+
+  const move = await moveTo("same");
+  const result = good(await post("reschedule", admin.token, move));
+  assert.equal(result.booking.professionalId, "doctor:same");
+  assert.equal(result.previous.status, "cancelled");
+  assert.equal(
+    good(await post("reschedule", admin.token, move)).booking.id,
+    result.booking.id,
+  );
+  const changes = await f.db
+    .collection("booking_changes")
+    .find({ action: "rescheduled" })
+    .toArray();
+  assert.equal(changes.length, 1);
+  const [event] = changes;
+  assert.equal(event.actorId, admin.id);
+  assert.equal(event.source, "staff_app");
+  assert.deepEqual(
+    [event.previous.bookingId, event.current.bookingId],
+    [booking.id, result.booking.id],
+  );
+  assert.deepEqual(
+    [event.previous.startTime, event.current.startTime],
+    ["09:00", "11:15"],
+  );
+});
+
+test("Reconnect can recover the authoritative result and only one patient wins the last 11:30 place", async () => {
+  const { createBookingService } = await import("../src/bookings.js");
+  await authority.save("sessions", {
+    id: "session:patient-target",
+    scopeId: "clinic:synthetic",
+    professionalId: authority.profile.id,
+    weekday: 1,
+    startTime: "11:30",
+    endTime: "12:30",
+    capacity: 1,
+    status: "active",
+    appointmentRequired: false,
+  });
+  good(await authority.publish(date));
+  const made = [];
+  for (const index of [12, 34]) {
+    const booking = good(
+      await post("confirm", admin.token, await request(await patient(index))),
+    ).booking;
+    const ref = String(index).repeat(32);
+    await f.db.collection("website_request_inbox").insertOne({
+      _id: ref,
+      bookingId: booking.id,
+      bookingReference: booking.bookingNumber,
+      status: "confirmed",
+      scopeId: booking.scopeId,
+      sequence: 1,
+      revision: 1,
+    });
+    made.push({ booking, ref });
+  }
+  const service = createBookingService({
+    db: f.db,
+    now: f.clock,
+    guard: async () => {},
+    transaction: async (action) => {
+      const session = f.client.startSession();
+      try {
+        return await session.withTransaction(() => action(session));
+      } finally {
+        await session.endSession();
+      }
+    },
+  });
+  const input = ({ booking, ref }) => ({
+    id: randomUUID(),
+    bookingId: ref,
+    expectedVersion: 1,
+    channel: "account",
+    original: {
+      bookingNumber: booking.bookingNumber,
+      date: booking.date,
+      startTime: booking.startTime,
+      endTime: booking.endTime,
+      professionalId: booking.professionalId,
+    },
+    destination: {
+      date,
+      scopeId: "clinic:synthetic",
+      sourceSessionId: "session:patient-target",
+      startTime: "11:30",
+      endTime: "12:30",
+    },
+    expiresAt: new Date(+f.clock() + 60000),
+  });
+  const { beirutEnd } = await import(
+    "../../../shared/website-request-contract.mjs"
+  );
+  const cutoff = +beirutEnd(date, made[0].booking.startTime) - 120 * 60_000;
+  f.advance(cutoff - +f.clock());
+  const commands = made.map(input);
+  const answers = await Promise.all(
+    commands.map((command) => service.processPatientReschedule(command)),
+  );
+  assert.equal(answers.filter((row) => row.status === "committed").length, 1);
+  const winner = answers.findIndex((row) => row.status === "committed"),
+    loser = 1 - winner;
+  assert.equal(answers[loser].reason, "slot_taken");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: made[loser].booking.id }))
+      .status,
+    "confirmed",
+  );
+  assert.deepEqual(
+    await service.processPatientReschedule(commands[winner]),
+    answers[winner],
+  );
+  assert.equal(
+    await f.db
+      .collection("booking_changes")
+      .countDocuments({ action: "rescheduled", source: "website" }),
+    1,
+  );
+  assert.equal(
+    await f.db.collection("reschedule_receipts").countDocuments(),
+    2,
+  );
+  f.advance(1);
+  const tooLate = await service.processPatientReschedule(input(made[loser]));
+  assert.equal(tooLate.reason, "expired");
+  assert.equal(
+    (await f.db.collection("bookings").findOne({ _id: made[loser].booking.id }))
+      .status,
+    "confirmed",
   );
 });

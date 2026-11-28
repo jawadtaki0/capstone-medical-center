@@ -1,3 +1,4 @@
+import { appendActivity } from "./activity-ledger.js";
 import { randomUUID } from "node:crypto";
 import {
   invalidateAvailability,
@@ -212,7 +213,7 @@ export function createWebsiteRequestService({
           r.generation,
         )
       : null;
-  async function notice(session, r, kind, at) {
+  async function notice(session, r, kind, at, move) {
     await notices.updateMany(
       { requestId: r._id, state: { $in: ["pending", "call_required"] } },
       { $set: { supersededAt: at, state: "superseded" } },
@@ -229,11 +230,12 @@ export function createWebsiteRequestService({
         state: "pending",
         history: [],
         createdAt: at,
+        ...(move ? { move } : {}),
       },
       { session },
     );
   }
-  async function decide(session, r, ctx, status, reason, booking, at) {
+  async function decide(session, r, ctx, status, reason, booking, at, move) {
     r.status = status;
     r.reason = reason;
     r.sequence++;
@@ -249,6 +251,7 @@ export function createWebsiteRequestService({
       reason,
       bookingReference: r.bookingReference ?? null,
       at: at.toISOString(),
+      ...(move ? { move } : {}),
     };
     const event = { ...payload, digest: digest(payload) };
     await rows.replaceOne({ _id: r._id }, r, { session });
@@ -264,7 +267,7 @@ export function createWebsiteRequestService({
       },
       { session },
     );
-    await notice(session, r, status, at);
+    await notice(session, r, move ? "reschedule_result" : status, at, move);
     await audit(session, r, ctx, status, at);
     return { request: dto(r) };
   }
@@ -398,7 +401,17 @@ export function createWebsiteRequestService({
             syncedSequence: 0,
             notes: "",
           };
-          if (r.expiresAt > now()) await rows.insertOne(r, { session });
+          if (r.expiresAt > now()) {
+            await rows.insertOne(r, { session });
+            await appendActivity(db, session, {
+              id: "website:" + r._id,
+              type: "booking",
+              recordId: r._id,
+              action: "created",
+              source: "website",
+              at: r.createdAt,
+            });
+          }
         }
         await db
           .collection("website_request_sync")
@@ -455,6 +468,25 @@ export function createWebsiteRequestService({
             { session },
           );
           await invalidateAvailability(db, session, b.date);
+          await db.collection("booking_changes").insertOne(
+            {
+              _id: "patient-cancel:" + r._id,
+              bookingId: b._id,
+              actorId: null,
+              source: "website",
+              action: "cancelled",
+              occurredAt: at,
+            },
+            { session },
+          );
+          await appendActivity(db, session, {
+            id: "patient-cancel:" + r._id,
+            type: "booking",
+            recordId: b._id,
+            action: "cancelled",
+            source: "website",
+            at,
+          });
         }
       }
       r.status = "cancelled_by_patient";
@@ -816,7 +848,54 @@ export function createWebsiteRequestService({
         ),
       );
     },
-    async bookingNotice(session, ctx, b, action, at, input) {
+    async bookingNotice(session, ctx, b, action, at, input, previous) {
+      if (action === "rescheduled") {
+        const row = await rows.findOne(
+          {
+            bookingId: previous._id,
+            status: "confirmed",
+            purgedAt: { $exists: false },
+          },
+          { session },
+        );
+        if (!row)
+          return this.bookingNotice(session, ctx, b, "confirmed", at, input);
+        const slot = {
+          date: b.date,
+          startTime: b.startTime,
+          endTime: b.endTime,
+          scopeId: b.scopeId,
+          sourceSessionId: b.sourceSessionId,
+          professionalName: b.professionalName,
+          professionalId: b.professionalId,
+          specialty: b.specialty,
+        };
+        const move = {
+          status: "committed",
+          initiatedBy: "staff",
+          previousBookingReference: previous.bookingNumber,
+          original: {
+            date: previous.date,
+            startTime: previous.startTime,
+            endTime: previous.endTime,
+          },
+          destination: slot,
+        };
+        row.scopeId = b.scopeId;
+        row.selection = { ...row.selection, ...slot };
+        row.endsAt = beirutEnd(b.date, b.endTime);
+        row.expiresAt = new Date(+row.endsAt + 30 * 86400000);
+        if (row.source === "phone") {
+          row.bookingId = b._id;
+          row.bookingReference = b.bookingNumber;
+          row.revision++;
+          row.sequence++;
+          await rows.replaceOne({ _id: row._id }, row, { session });
+          await notice(session, row, "reschedule_result", at, move);
+          return;
+        }
+        return decide(session, row, ctx, "confirmed", null, b, at, move);
+      }
       const linked = await rows.findOne(
         { bookingId: b._id, status: "confirmed", purgedAt: { $exists: false } },
         { session, projection: { _id: 1 } },
@@ -1630,12 +1709,14 @@ export function createWebsiteRequestService({
           n.generation !== r.generation ||
           n.state === "superseded";
         if (input.action === "preview") {
-          const language =
-            n.kind === "cancelled_by_patient"
-              ? r.language
-              : (input.language ?? n.language ?? r.language);
+          const language = [
+            "cancelled_by_patient",
+            "reschedule_result",
+          ].includes(n.kind)
+            ? r.language
+            : (input.language ?? n.language ?? r.language);
           if (
-            n.kind !== "cancelled_by_patient" &&
+            !["cancelled_by_patient", "reschedule_result"].includes(n.kind) &&
             !["ar", "en"].includes(language)
           )
             throw fail("request_input", "Choose a language.", 400);
@@ -1659,6 +1740,7 @@ export function createWebsiteRequestService({
                 reference: r.reference,
                 bookingReference: r.bookingReference,
                 status: n.kind,
+                move: n.move,
                 guestCancellationLink: confirmationCancellationLink(
                   r,
                   n.kind,
@@ -1687,12 +1769,13 @@ export function createWebsiteRequestService({
             "request_notice_stale",
             "This notice is outdated or a link replacement is pending. Review the current notice.",
           );
-        const language =
-          n.kind === "cancelled_by_patient"
-            ? r.language
-            : (input.language ?? n.language ?? r.language);
+        const language = ["cancelled_by_patient", "reschedule_result"].includes(
+          n.kind,
+        )
+          ? r.language
+          : (input.language ?? n.language ?? r.language);
         if (
-          n.kind !== "cancelled_by_patient" &&
+          !["cancelled_by_patient", "reschedule_result"].includes(n.kind) &&
           !["ar", "en"].includes(language)
         )
           throw fail("request_input", "Choose Arabic or English.", 400);
@@ -1807,6 +1890,7 @@ export function createWebsiteRequestService({
               reference: r.reference,
               bookingReference: r.bookingReference,
               status: n.kind,
+              move: n.move,
               guestCancellationLink: confirmationCancellationLink(
                 r,
                 n.kind,
@@ -1819,7 +1903,9 @@ export function createWebsiteRequestService({
               trackingLink,
               contact: config.contact,
             },
-            n.kind === "cancelled_by_patient" ? r.language : language,
+            ["cancelled_by_patient", "reschedule_result"].includes(n.kind)
+              ? r.language
+              : language,
           );
           return {
             noticeId: n._id,

@@ -104,7 +104,7 @@ export function createBroker({
               : path === "/lab" && body?.action === "preview-report"
                 ? 30000
                 : path.startsWith("/contacts/") ||
-                      path.startsWith("/assistant/")
+                    path.startsWith("/assistant/")
                   ? 20000
                   : 5000,
         ),
@@ -366,6 +366,8 @@ export function createBroker({
       passwordChallenge = undefined;
       return call("/password/change/cancel", {}, true);
     },
+    activityHistory: (payload) => call("/activity/history", payload, true),
+    operationsAccess: () => call("/operations/access", {}, true),
     operationalSummary: () => call("/summary/read", {}, true),
     viewOperationalActivity: (payload) =>
       call("/summary/viewed", payload, true),
@@ -560,8 +562,9 @@ export function createBroker({
     listBookings: (payload) => call("/bookings/list", payload, true),
     cancelBooking: (payload) => call("/bookings/cancel", payload, true),
     upcomingBookings: (payload) => call("/bookings/upcoming", payload, true),
-    rescheduleBooking: (payload) =>
-      call("/bookings/reschedule", payload, true),
+    rescheduleBooking: (payload) => call("/bookings/reschedule", payload, true),
+    rescheduleAssistantBooking: (payload) =>
+      call("/bookings/reschedule-assistant", payload, true),
     affectedBookings: (payload) => call("/bookings/affected", payload, true),
     searchPatients: (payload) => call("/patients/search", payload, true),
     readPatient: (payload) => call("/patients/read", payload, true),

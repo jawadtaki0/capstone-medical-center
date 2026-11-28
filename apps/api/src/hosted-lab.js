@@ -53,7 +53,13 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
       if (!deliverReportNotice) emailStatus = "failed";
       else if (await reports.findOne(filter, { projection: { _id: 1 } })) {
         try {
-          await deliverReportNotice({ to: account.email, link: signInUrl });
+          await deliverReportNotice({
+            to: account.email,
+            link: signInUrl,
+            ...(account.preferredLanguage && {
+              language: account.preferredLanguage,
+            }),
+          });
           emailStatus = "sent";
         } catch (error) {
           // SES supplies no idempotency key. Retry explicit rejection only;
@@ -65,7 +71,10 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
     }
     const result = await reports.updateOne(
       { ...filter, emailStatus: "sending" },
-      { $set: { emailStatus }, $unset: { emailStartedAt: "" } },
+      {
+        $set: { emailStatus, emailCompletedAt: new Date() },
+        $unset: { emailStartedAt: "" },
+      },
       { writeConcern: { w: "majority" } },
     );
     return result.matchedCount ? emailStatus : null;

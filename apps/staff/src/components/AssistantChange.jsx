@@ -16,6 +16,9 @@ export default function AssistantChange({
   today,
   onError,
   onDone,
+  initialBooking = null,
+  onBusyChange,
+  assistantReviewed = false,
 }) {
   const t = TEXT[language],
     moving = type === "reschedule",
@@ -27,7 +30,7 @@ export default function AssistantChange({
         [prefill.firstName, prefill.lastName].filter(Boolean).join(" "),
     ),
     [found, setFound] = useState(null),
-    [booking, setBooking] = useState(null),
+    [booking, setBooking] = useState(initialBooking),
     [session, setSession] = useState(null),
     [reason, setReason] = useState(""),
     [publicReason, setPublicReason] = useState(""),
@@ -41,8 +44,11 @@ export default function AssistantChange({
     if (result) setFound(result);
   }
   useEffect(() => {
-    if (query) search();
+    if (query && !initialBooking) search();
   }, []);
+  useEffect(() => {
+    onBusyChange?.(task.busy);
+  }, [onBusyChange, task.busy]);
 
   // Any change to what would be sent needs a new confirmation key.
   const changed = (apply) => (value) => {
@@ -53,7 +59,9 @@ export default function AssistantChange({
     key.current ??= crypto.randomUUID();
     const result = await task.run(() =>
       moving
-        ? api.rescheduleBooking({
+        ? (assistantReviewed
+            ? api.rescheduleAssistantBooking
+            : api.rescheduleBooking)({
             bookingId: booking.id,
             date: session.date,
             scopeId: session.scopeId,
@@ -182,17 +190,19 @@ export default function AssistantChange({
               <strong>{t.current}: </strong>
               {summary(booking)}
             </p>
-            <button
-              type="button"
-              className="staff-button"
-              disabled={task.busy}
-              onClick={() => {
-                changed(setBooking)(null);
-                setSession(null);
-              }}
-            >
-              {t.change}
-            </button>
+            {!initialBooking && (
+              <button
+                type="button"
+                className="staff-button"
+                disabled={task.busy}
+                onClick={() => {
+                  changed(setBooking)(null);
+                  setSession(null);
+                }}
+              >
+                {t.change}
+              </button>
+            )}
           </div>
           {moving && (
             <AssistantSessions
@@ -202,6 +212,8 @@ export default function AssistantChange({
               today={today}
               initialDate={prefill.date >= today ? prefill.date : booking.date}
               initialProfessional={booking.professionalId}
+              permittedSpecialty={booking.specialty}
+              originalProfessional={booking.professionalId}
               excludeId={booking.datedSessionId}
               autoLoad
               selected={session}

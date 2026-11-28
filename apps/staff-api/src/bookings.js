@@ -1,4 +1,6 @@
+import { appendActivity } from "./activity-ledger.js";
 import { randomUUID } from "node:crypto";
+import { beirutEnd } from "../../../shared/website-request-contract.mjs";
 import { invalidateAvailability } from "./session-availability.js";
 import { StaffError } from "./errors.js";
 import {
@@ -59,6 +61,7 @@ const dto = (b) =>
       "scopeId",
       "professionalId",
       "professionalName",
+      "specialty",
       "date",
       "startTime",
       "endTime",
@@ -80,6 +83,7 @@ export function createBookingService({
   afterWrite,
   source = "phone",
   extraAdmission = false,
+  patientMoveCutoffMinutes = 120,
 }) {
   const bookings = db.collection("bookings");
   const grants = (a, id) => a.grants.find((g) => g.id === id)?.scopeIds ?? [];
@@ -131,17 +135,32 @@ export function createBookingService({
     });
   }
   async function audit(session, context, b, action, at, reason) {
+    const source =
+      action === "confirmed" && b.source === "website"
+        ? "website"
+        : "staff_app";
+    const id = randomUUID();
     await db.collection("booking_changes").insertOne(
       {
-        _id: randomUUID(),
+        _id: id,
         bookingId: b.id,
         actorId: context.account._id,
         action,
+        source,
         occurredAt: at,
         ...(reason ? { reason } : {}),
       },
       { session },
     );
+    await appendActivity(db, session, {
+      id,
+      type: "booking",
+      recordId: b.id,
+      action,
+      source,
+      at,
+      actor: context.account._id,
+    });
     await db.collection("security_events").insertOne(
       {
         _id: randomUUID(),
@@ -228,6 +247,7 @@ export function createBookingService({
     at,
     requestDigest,
     previous,
+    websiteMove = false,
   ) {
     const capacity = await availability(s, session);
     if (capacity.remaining === null)
@@ -284,6 +304,7 @@ export function createBookingService({
       scopeId: s.scopeId,
       professionalId: s.professionalId,
       professionalName: s.professionalName,
+      specialty: s.specialty,
       date: s.date,
       startTime: s.startTime,
       endTime: s.endTime,
@@ -292,7 +313,7 @@ export function createBookingService({
       publicationSequence: s.publicationSequence,
       limitAtConfirmation: s.capacity,
       status: "confirmed",
-      source,
+      source: websiteMove ? "website" : source,
       ...(source === "walk_in"
         ? { admissionKind: extraAdmission ? "extra" : "walk_in" }
         : {}),
@@ -305,8 +326,11 @@ export function createBookingService({
     b.id = b._id;
     await bookings.insertOne(b, { session });
     if (!extraAdmission) await invalidateAvailability(db, session, b.date);
-    await audit(session, context, b, "confirmed", at);
-    await afterWrite?.(session, context, b, "confirmed", at, input);
+    if (!websiteMove) {
+      await audit(session, context, b, "confirmed", at);
+      if (!previous)
+        await afterWrite?.(session, context, b, "confirmed", at, input);
+    }
     return b;
   }
   function assertCancellable(b, at) {
@@ -325,15 +349,298 @@ export function createBookingService({
         "This booking has a recorded queue outcome; cancellation cannot release its reserved place.",
       );
   }
-  async function release(session, context, b, reason, input, at) {
+  async function release(
+    session,
+    context,
+    b,
+    reason,
+    input,
+    at,
+    websiteMove = false,
+    moving = false,
+  ) {
     b.status = "cancelled";
     b.cancelledAt = at;
     b.cancelledBy = context.account._id;
     b.cancellationReason = reason;
     await bookings.replaceOne({ _id: b._id }, b, { session });
     await invalidateAvailability(db, session, b.date);
-    await audit(session, context, b, "cancelled", at, b.cancellationReason);
-    await afterWrite?.(session, context, b, "cancelled", at, input);
+    if (!websiteMove) {
+      await audit(session, context, b, "cancelled", at, b.cancellationReason);
+      if (!moving)
+        await afterWrite?.(session, context, b, "cancelled", at, input);
+    }
+  }
+  const bookingSpecialty = (b, a) =>
+    b.specialty ??
+    resolveBookingSessions(a.events, a, b.date).find(
+      (session) =>
+        session.id === b.datedSessionId &&
+        session.professionalId === b.professionalId,
+    )?.specialty;
+  const datedBooking = (b, a) => ({
+    ...dto(b),
+    specialty: bookingSpecialty(b, a),
+  });
+  const appointment = (booking) => ({
+    bookingId: booking._id,
+    bookingNumber: booking.bookingNumber,
+    scopeId: booking.scopeId,
+    professionalId: booking.professionalId,
+    professionalName: booking.professionalName,
+    date: booking.date,
+    startTime: booking.startTime,
+    endTime: booking.endTime,
+  });
+  async function recordMove(
+    session,
+    context,
+    old,
+    replacement,
+    at,
+    source,
+    requestId,
+  ) {
+    const id = `reschedule:${replacement._id}`;
+    await db.collection("booking_changes").insertOne(
+      {
+        _id: id,
+        bookingId: replacement._id,
+        patientId: replacement.patientId,
+        actorId: context.account._id,
+        source,
+        ...(source === "staff_ai" ? { confirmedBy: context.account._id } : {}),
+        action: "rescheduled",
+        occurredAt: at,
+        previous: appointment(old),
+        current: appointment(replacement),
+        ...(requestId ? { requestId } : {}),
+      },
+      { session },
+    );
+    await appendActivity(db, session, {
+      id,
+      type: "booking",
+      recordId: replacement._id,
+      action: "rescheduled",
+      source,
+      at,
+      actor: context.account._id,
+      ...(source === "staff_ai" && { confirmedBy: context.account._id }),
+    });
+  }
+
+  async function queueMoveNotice(session, row, command, status, at) {
+    if (!row?.patient?.phone || !Number.isSafeInteger(row.generation)) return;
+    const notices = db.collection("website_request_notices");
+    if (status === "committed")
+      await notices.updateMany(
+        { requestId: row._id, state: { $in: ["pending", "call_required"] } },
+        { $set: { supersededAt: at, state: "superseded" } },
+        { session },
+      );
+    await notices.insertOne(
+      {
+        _id: command.id,
+        requestId: row._id,
+        scopeId: row.scopeId,
+        kind: "reschedule_result",
+        version: row.sequence + (status === "committed" ? 1 : 0),
+        generation: row.generation,
+        state: "pending",
+        history: [],
+        createdAt: at,
+        move: {
+          status,
+          original: command.original,
+          destination: command.destination,
+        },
+      },
+      { session },
+    );
+  }
+  async function processPatientReschedule(command) {
+    if (
+      !Number.isSafeInteger(patientMoveCutoffMinutes) ||
+      patientMoveCutoffMinutes < 0
+    )
+      throw Error("Invalid patient reschedule cutoff");
+    const {
+      id,
+      bookingId,
+      channel,
+      expectedVersion,
+      original,
+      destination,
+      expiresAt,
+    } = command;
+    uuid(id);
+    if (
+      !/^[a-f0-9]{64}$/.test(bookingId) ||
+      !["account", "guest_link"].includes(channel) ||
+      !Number.isSafeInteger(expectedVersion) ||
+      !Number.isFinite(+new Date(expiresAt))
+    )
+      throw fail("booking_input", "Invalid move command", 400);
+    const signature = bookingDigest([
+      bookingId,
+      channel,
+      expectedVersion,
+      original,
+      destination,
+      new Date(expiresAt).toISOString(),
+    ]);
+    const receipts = db.collection("reschedule_receipts");
+    const replay = (row) => {
+      if (row.signature !== signature)
+        throw fail(
+          "booking_idempotency",
+          "This move ID refers to different details.",
+        );
+      return row.outcome;
+    };
+    try {
+      return await transaction(async (session) => {
+        await guard(session);
+        const at = now();
+        const previous = await receipts.findOne({ _id: id }, { session });
+        if (previous) return replay(previous);
+        const reject = (code) => {
+          throw fail(code, "The requested move is unavailable.");
+        };
+        if (+at > +new Date(expiresAt)) reject("expired");
+        const inbox = db.collection("website_request_inbox");
+        const row = await inbox.findOne(
+          { _id: bookingId, status: "confirmed", sequence: expectedVersion },
+          { session },
+        );
+        if (!row?.bookingId || row.purgedAt) reject("booking_changed");
+        const old = await bookings.findOne(
+          { _id: row.bookingId, status: "confirmed" },
+          { session },
+        );
+        if (
+          !old ||
+          old.queue ||
+          old.scopeId !== row.scopeId ||
+          [
+            "bookingNumber",
+            "professionalId",
+            "date",
+            "startTime",
+            "endTime",
+          ].some((field) => old[field] !== original[field])
+        )
+          reject("booking_changed");
+        const starts = +beirutEnd(old.date, old.startTime);
+        if (starts <= +at || starts - +at < patientMoveCutoffMinutes * 60000)
+          reject("expired");
+        const a = await loadBookingAuthority(db, session);
+        const target = selected(a, destination, at);
+        if (
+          target.scopeId !== old.scopeId ||
+          target.professionalId !== old.professionalId ||
+          target.id === old.datedSessionId ||
+          target.startTime !== destination.startTime ||
+          target.endTime !== destination.endTime
+        )
+          reject("outside_schedule");
+        if (+beirutEnd(target.date, target.startTime) <= +at) reject("expired");
+        const p = await db
+          .collection("patients")
+          .findOne({ _id: old.patientId }, { session });
+        if (!p) reject("booking_changed");
+        const context = { account: { _id: null } };
+        const input = { idempotencyKey: id };
+        const replacement = await admit(
+          session,
+          context,
+          p,
+          target,
+          input,
+          at,
+          signature,
+          old,
+          true,
+        );
+        await release(
+          session,
+          context,
+          old,
+          "Rescheduled by patient",
+          input,
+          at,
+          true,
+        );
+        const selection = {
+          ...row.selection,
+          scopeId: target.scopeId,
+          professionalId: target.professionalId,
+          professionalName: target.professionalName,
+          specialty: target.specialty,
+          sourceSessionId: target.sourceSessionId,
+          date: target.date,
+          startTime: target.startTime,
+          endTime: target.endTime,
+        };
+        await inbox.updateOne(
+          { _id: bookingId, sequence: expectedVersion },
+          {
+            $set: {
+              bookingId: replacement._id,
+              bookingReference: replacement.bookingNumber,
+              selection,
+              endsAt: beirutEnd(target.date, target.endTime),
+              expiresAt: new Date(
+                +beirutEnd(target.date, target.endTime) + 30 * 86400000,
+              ),
+              syncedSequence: expectedVersion + 1,
+            },
+            $inc: { revision: 1, sequence: 1 },
+          },
+          { session },
+        );
+        await queueMoveNotice(session, row, command, "committed", at);
+        await recordMove(session, context, old, replacement, at, "website", id);
+        const outcome = {
+          id,
+          status: "committed",
+          appointment: { ...appointment(replacement), selection },
+        };
+        await receipts.insertOne(
+          { _id: id, signature, outcome, at },
+          { session },
+        );
+        return outcome;
+      });
+    } catch (error) {
+      const reason = {
+        expired: "expired",
+        booking_changed: "booking_changed",
+        outside_schedule: "outside_schedule",
+        booking_ended: "expired",
+        booking_unavailable: "outside_schedule",
+        booking_limit_unset: "availability_unknown",
+        booking_full: "slot_taken",
+        booking_duplicate: "slot_taken",
+      }[error.code];
+      if (!reason) throw error;
+      return transaction(async (session) => {
+        await guard(session);
+        const previous = await receipts.findOne({ _id: id }, { session });
+        if (previous) return replay(previous);
+        const outcome = { id, status: "rejected", reason };
+        const row = await db
+          .collection("website_request_inbox")
+          .findOne({ _id: bookingId }, { session });
+        await queueMoveNotice(session, row, command, "rejected", now());
+        await receipts.insertOne(
+          { _id: id, signature, outcome, at: now() },
+          { session },
+        );
+        return outcome;
+      });
+    }
   }
   const requestFields = [
     "patientId",
@@ -343,6 +650,7 @@ export function createBookingService({
     "sourceSessionId",
   ];
   return {
+    processPatientReschedule,
     affected: (token, input) =>
       run(token, false, async (session, context, a) => {
         allowFields(input, ["cursor"]);
@@ -563,12 +871,14 @@ export function createBookingService({
           (b) => b.date > clock.date || b.endTime > clock.time,
         );
         return {
-          bookings: live.slice(0, 20).map(dto),
+          bookings: live
+            .slice(0, 20)
+            .map((booking) => datedBooking(booking, a)),
           more: found.length > 20,
         };
       }),
     // One transaction: if the new session cannot be confirmed, nothing changes.
-    reschedule: (token, input) =>
+    reschedule: (token, input, initiatedIn = "staff_app") =>
       run(token, true, async (session, context, a, at) => {
         allowFields(input, [
           "bookingId",
@@ -580,6 +890,15 @@ export function createBookingService({
           "publicReason",
           "noticeLanguage",
         ]);
+        if (
+          initiatedIn === "staff_ai" &&
+          !/^[\da-f]{64}$/.test(input.sessionVersion ?? "")
+        )
+          throw fail(
+            "booking_input",
+            "Review the selected session before confirming.",
+            400,
+          );
         authorize(context, a, input.scopeId);
         uuid(input.idempotencyKey);
         const old = await bookings.findOne(
@@ -626,6 +945,15 @@ export function createBookingService({
         if (!p)
           throw fail("patient_missing", "Select an existing patient.", 404);
         const s = selected(a, input, at);
+        const specialty = bookingSpecialty(old, a);
+        if (
+          s.professionalId !== old.professionalId &&
+          (!specialty || specialty !== s.specialty)
+        )
+          throw fail(
+            "booking_specialty",
+            "Choose a clinician in the same specialty.",
+          );
         if (s.id === old.datedSessionId)
           throw fail("booking_input", "Choose a different session.", 400);
         if (input.sessionVersion !== s.version)
@@ -633,14 +961,6 @@ export function createBookingService({
             "booking_stale",
             "The session or patient limit changed. Review availability again.",
           );
-        await release(
-          session,
-          context,
-          old,
-          `Rescheduled to ${s.date} ${s.startTime}`,
-          input,
-          at,
-        );
         const b = await admit(
           session,
           context,
@@ -651,11 +971,23 @@ export function createBookingService({
           requestDigest,
           old,
         );
+        await release(
+          session,
+          context,
+          old,
+          `Rescheduled to ${s.date} ${s.startTime}`,
+          input,
+          at,
+          false,
+          true,
+        );
+        await afterWrite?.(session, context, b, "rescheduled", at, input, old);
+        await recordMove(session, context, old, b, at, initiatedIn);
         return { booking: dto(b), previous: dto(old) };
       }),
     list: (token, input) =>
       run(token, false, async (session, context, a) => {
-        allowFields(input, ["date", "scopeId", "cursor"]);
+        allowFields(input, ["date", "scopeId", "cursor", "bookingId"]);
         const date = dateOnly(input.date),
           scopeId = identifier(input.scopeId);
         authorize(context, a, scopeId, true);
@@ -670,6 +1002,7 @@ export function createBookingService({
             {
               date,
               scopeId,
+              ...(input.bookingId ? { _id: uuid(input.bookingId) } : {}),
               ...(input.cursor
                 ? { ordinal: { $gt: Number(input.cursor.slice(2)) } }
                 : {}),
@@ -681,7 +1014,9 @@ export function createBookingService({
           .maxTimeMS(2000)
           .toArray();
         return {
-          bookings: found.slice(0, 50).map(dto),
+          bookings: found
+            .slice(0, 50)
+            .map((booking) => datedBooking(booking, a)),
           nextCursor: found.length > 50 ? found[49].bookingNumber : null,
           canCancel: canBook(context, a, scopeId),
         };

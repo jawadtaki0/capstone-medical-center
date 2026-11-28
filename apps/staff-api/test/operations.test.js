@@ -194,40 +194,44 @@ describe(
         400,
       );
     });
-    test("all roles, mixed roles, explicit Audiometry service grant and departments never confer authority", async () => {
+    test("mixed roles retain assigned Clinic and Lab authority without granting Audiometry edits", async () => {
       await setup();
       ok(await save("scopes", scope("audiometry", "service")));
-      for (const roles of [
+      ok(await save("scopes", scope("laboratory", "service")));
+      for (const [weekday, roles] of [
         ["Clinic Admin"],
         ["Lab Admin"],
         ["Receptionist"],
         ["Clinic Admin", "Receptionist"],
         ["Lab Admin", "Receptionist"],
         ["Clinic Admin", "Lab Admin"],
-      ]) {
+      ].entries()) {
         const a = await actor(roles);
         assert.equal((await read(a.token)).scopes.length, 0);
         ok(
           await post(admin.token, "grants", {
             accountId: a.id,
-            scopeIds: ["clinic-one", "audiometry"],
+            scopeIds: ["clinic-one", "audiometry", "laboratory"],
             expectedRevision: 0,
             confirmed: true,
           }),
         );
         const state = await read(a.token);
-        const clinic = state.scopes.find((s) => s.id === "clinic-one"),
-          audio = state.scopes.find((s) => s.id === "audiometry");
+        const receptionist = roles.includes("Receptionist");
         assert.equal(
-          Boolean(clinic),
-          roles.some((r) => ["Clinic Admin", "Receptionist"].includes(r)),
+          state.scopes.some((s) => s.id === "clinic-one"),
+          receptionist || roles.includes("Clinic Admin"),
         );
         assert.equal(
-          Boolean(audio),
-          roles.some((r) => ["Lab Admin", "Receptionist"].includes(r)),
+          state.scopes.some((s) => s.id === "laboratory"),
+          receptionist || roles.includes("Lab Admin"),
         );
-        if (roles.includes("Lab Admin")) {
-          ok(
+        assert.equal(
+          state.scopes.some((s) => s.id === "audiometry"),
+          receptionist,
+        );
+        assert.equal(
+          (
             await save(
               "sessions",
               session({
@@ -235,6 +239,23 @@ describe(
                 scopeId: "audiometry",
                 professionalId: null,
                 capacity: null,
+              }),
+              0,
+              a.token,
+            )
+          ).status,
+          403,
+        );
+        if (roles.includes("Lab Admin")) {
+          ok(
+            await save(
+              "sessions",
+              session({
+                id: `lab-hour:${a.id}`,
+                scopeId: "laboratory",
+                professionalId: null,
+                capacity: null,
+                weekday,
               }),
               0,
               a.token,
@@ -427,27 +448,28 @@ describe(
       );
       assert.equal((await read()).professionals[0].active, false);
     });
-    test("scoped publication preserves other clinics and unconfirmed unrelated drafts; Lab Admin can publish explicitly assigned Audiometry only", async () => {
+    test("Lab Admin can publish the assigned Laboratory without publishing unrelated drafts", async () => {
       await setup();
       ok(await save("sessions", session()));
+      ok(await save("scopes", scope("laboratory", "service")));
       ok(await save("scopes", scope("audiometry", "service")));
       ok(
         await save(
           "sessions",
           session({
-            id: "audio",
-            scopeId: "audiometry",
+            id: "lab",
+            scopeId: "laboratory",
             professionalId: null,
             capacity: null,
           }),
         ),
       );
-      ok(await publish(["clinic-one", "audiometry"]));
+      ok(await publish(["clinic-one", "laboratory"]));
       const lab = await actor(["Lab Admin"]);
       ok(
         await post(admin.token, "grants", {
           accountId: lab.id,
-          scopeIds: ["audiometry"],
+          scopeIds: ["laboratory", "audiometry"],
           expectedRevision: 0,
           confirmed: true,
         }),
@@ -456,8 +478,8 @@ describe(
         await save(
           "sessions",
           session({
-            id: "audio",
-            scopeId: "audiometry",
+            id: "lab",
+            scopeId: "laboratory",
             professionalId: null,
             capacity: null,
             endTime: "12:00",
@@ -468,13 +490,25 @@ describe(
       );
       ok(await save("sessions", session({ capacity: null }), 1));
       const state = await read(lab.token);
+      const publication = {
+        expectedRevision: state.revision,
+        expectedHead: state.head,
+        effectiveFrom: "2026-10-19",
+        confirmed: true,
+      };
+      assert.equal(
+        (
+          await post(lab.token, "publish", {
+            ...publication,
+            scopeIds: ["audiometry"],
+          })
+        ).status,
+        403,
+      );
       ok(
         await post(lab.token, "publish", {
-          scopeIds: ["audiometry"],
-          expectedRevision: state.revision,
-          expectedHead: state.head,
-          effectiveFrom: "2026-10-19",
-          confirmed: true,
+          ...publication,
+          scopeIds: ["laboratory"],
         }),
       );
       const published = ok(
@@ -483,17 +517,14 @@ describe(
       assert.equal(published.schedule.doctorSessions.length, 1);
       assert.equal(
         published.schedule.otherServices[0].name,
-        "Synthetic audiometry",
+        "Synthetic laboratory",
       );
       assert.equal(published.schedule.otherServices[0].endTime, "12:00");
       assert.equal(
         (
           await post(lab.token, "publish", {
+            ...publication,
             scopeIds: ["clinic-one"],
-            expectedRevision: state.revision,
-            expectedHead: state.head,
-            effectiveFrom: "2026-10-19",
-            confirmed: true,
           })
         ).status,
         403,

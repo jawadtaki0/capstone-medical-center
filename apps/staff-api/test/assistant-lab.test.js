@@ -38,7 +38,7 @@ const REQUESTS = [
   ["الغي طلب المختبر للمريضة لينا خوري", "labCancel"],
 ];
 const ALLOWED = {
-  Admin: ["release"],
+  Admin: ["labCreate", "collect", "labCancel", "release"],
   "Lab Admin": ["labCreate", "collect", "labCancel", "release"],
   Receptionist: ["labCreate", "collect", "labCancel", "release"],
   "Clinic Admin": [],

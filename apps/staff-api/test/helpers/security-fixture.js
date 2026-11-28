@@ -56,6 +56,7 @@ export const STAFF_COLLECTIONS = Object.freeze([
   "staff_sessions",
   "auth_throttles",
   "security_events",
+  "activity_events",
   "account_setup_codes",
   "staff_management_state",
   "staff_role_migrations",
@@ -127,9 +128,11 @@ export async function createSecurityFixture({
 } = {}) {
   if (typeof hostedReview !== "boolean")
     throw new Error("Hosted review fixture selection must be explicit.");
-  const collections = collectionPrefix?.startsWith("closeout_review_")
-    ? [...STAFF_COLLECTIONS, "patient_account_access_audit"]
-    : STAFF_COLLECTIONS;
+  const collections = [...STAFF_COLLECTIONS];
+  if (/^(?:lab|closeout)_review_/.test(collectionPrefix ?? ""))
+    collections.push("patient_account_access_audit");
+  if (collectionPrefix?.startsWith("closeout_review_"))
+    collections.push("reschedule_requests", "reschedule_receipts");
   async function connectFixture() {
     const next = await connectStaffDatabase({
       database: TEST_DATABASE,

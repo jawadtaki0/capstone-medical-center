@@ -236,6 +236,7 @@ export async function runConfiguredLauncher(config, options = {}) {
           config.appPath,
           [
             "--demo-loopback",
+            "--activity-protocol",
             ...(hostedConnection ? ["--hosted-capstone"] : []),
           ],
           {
