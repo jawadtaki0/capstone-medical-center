@@ -62,68 +62,6 @@
     outline: 3px solid var(--pri);
     outline-offset: 2px;
   }
-  .top {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 28px;
-    background: color-mix(in srgb, var(--panel) 92%, transparent);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--line);
-  }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 800;
-    font-size: 18px;
-  }
-  .logo {
-    width: 38px;
-    height: 38px;
-    border-radius: 11px;
-    background: linear-gradient(135deg, var(--pri), #1ea0a0);
-    color: #fff;
-    display: grid;
-    place-items: center;
-    font-weight: 800;
-  }
-  .brand small {
-    display: block;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ink2);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    line-height: 1.2;
-  }
-  .sp {
-    flex: 1;
-  }
-  .seg {
-    display: inline-flex;
-    background: var(--soft);
-    border-radius: 999px;
-    padding: 3px;
-    gap: 2px;
-  }
-  .seg button {
-    border: 0;
-    background: none;
-    padding: 7px 15px;
-    border-radius: 999px;
-    font-weight: 700;
-    color: var(--pri);
-    font-size: 14px;
-  }
-  .seg button[aria-pressed="true"],
-  .seg button.on {
-    background: var(--pri);
-    color: var(--pri-ink);
-  }
   .btn {
     border: 1.5px solid var(--line);
     background: var(--panel);
@@ -317,37 +255,9 @@
 
   .shell {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr) 400px;
+    grid-template-columns: minmax(0, 1fr) 400px;
     gap: 0;
     min-height: calc(100vh - 90px);
-  }
-  nav {
-    background: var(--panel);
-    border-inline-end: 1px solid var(--line);
-    padding: 22px 12px;
-  }
-  nav h6 {
-    margin: 0 12px 10px;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink2);
-  }
-  nav a {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    padding: 10px 14px;
-    border-radius: 12px;
-    font-weight: 600;
-    color: var(--ink2);
-    text-decoration: none;
-    margin-bottom: 2px;
-  }
-  nav a.act {
-    background: var(--soft);
-    color: var(--pri);
-    font-weight: 700;
   }
   main {
     padding: 30px 32px 60px;
@@ -689,9 +599,6 @@
     .shell {
       grid-template-columns: 1fr;
     }
-    nav {
-      display: none;
-    }
     .side {
       padding: 0 20px 40px;
     }
@@ -707,9 +614,6 @@
   }
 }
 
-.staff-app:has(.cedar-activity) > :is(.staff-header, .staff-footer) {
-  display: none;
-}
 .cedar-activity {
   min-height: 100vh;
   color-scheme: light;
@@ -718,32 +622,6 @@
   .activity-main {
     padding: 30px 32px 60px;
     min-width: 0;
-  }
-  nav button {
-    display: flex;
-    gap: 10px;
-    text-align: start;
-    align-items: center;
-    width: 100%;
-    padding: 10px 14px;
-    border: 0;
-    border-radius: 12px;
-    background: transparent;
-    font-weight: 600;
-    color: var(--ink2);
-    margin-bottom: 2px;
-  }
-  nav button.act {
-    background: var(--soft);
-    color: var(--pri);
-    font-weight: 700;
-  }
-  .cedar-activity-role {
-    margin: 24px 12px;
-    padding-block-start: 16px;
-    border-block-start: 1px solid var(--line);
-    font-size: 13px;
-    color: var(--ink2);
   }
   .ev {
     color: inherit;

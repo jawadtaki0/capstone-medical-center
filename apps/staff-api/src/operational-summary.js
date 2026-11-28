@@ -1,3 +1,4 @@
+import { canAccessLab } from "./lab.js";
 import { StaffError } from "./errors.js";
 import { validRoles } from "./permissions.js";
 import { operationalAccess } from "./operational-model.js";
@@ -123,6 +124,7 @@ export function createOperationalSummaryService({
   transaction,
   authenticated,
   now,
+  labEnabled = false,
 }) {
   const collection = (name) => db.collection(name);
   async function execute(action) {
@@ -523,6 +525,7 @@ export function createOperationalSummaryService({
           counts,
           capabilities: {
             directory: a.admin,
+            lab: labEnabled && canAccessLab(ctx.account.roles),
             patients: true,
             book: Boolean(a.requests.length),
             bookingView: Boolean(a.bookings.length),

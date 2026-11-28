@@ -380,50 +380,8 @@ section:focus-visible {
 }
 .staff-workspace {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
   min-height: 65vh;
-}
-.staff-sidebar {
-  padding: 2rem 1.25rem;
-  background: #eaf4fb;
-  border-right: 1px solid var(--staff-line);
-}
-.staff-sidebar-link {
-  display: block;
-  width: 100%;
-  margin-bottom: 0.5rem;
-  padding: 0.8rem 1rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--staff-blue);
-  border-radius: 10px;
-  text-align: left;
-  text-decoration: none;
-  font-size: 0.9rem;
-  font-weight: 650;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.staff-sidebar-link:hover:not(:disabled) {
-  background: #dbeaf5;
-}
-.staff-sidebar-link[aria-current="page"] {
-  background: var(--staff-blue);
-  color: white;
-}
-.staff-sidebar-label {
-  margin-top: 2rem;
-  color: var(--staff-muted);
-  font-size: 0.75rem;
-  font-weight: 650;
-}
-.staff-sidebar ul {
-  margin: 0.65rem 0 0;
-  padding-left: 1.15rem;
-  color: var(--staff-ink);
-  font-size: 0.85rem;
-  line-height: 1.9;
-  overflow-wrap: anywhere;
 }
 .staff-workspace-content {
   padding: clamp(1.5rem, 4vw, 3rem);
@@ -479,19 +437,6 @@ section:focus-visible {
   }
   .staff-backup-codes {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .staff-sidebar {
-    border-right: 0;
-    border-bottom: 1px solid var(--staff-line);
-    padding: 1.25rem;
-  }
-  .staff-sidebar-label {
-    margin-top: 1rem;
-  }
-  .staff-sidebar ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.4rem;
   }
   .staff-workspace-content {
     padding: 1.5rem 1rem;
@@ -860,4 +805,8 @@ section:focus-visible {
 .staff-contact-editor .staff-field > .staff-button {
   margin-top: 0.6rem;
   align-self: start;
+}
+
+.staff-workspace-content.staff-activity-content {
+  padding: 0;
 }

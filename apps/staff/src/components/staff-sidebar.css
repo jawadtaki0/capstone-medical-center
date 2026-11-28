@@ -1,0 +1,97 @@
+.staff-sidebar {
+  --sidebar-ink: #566e7f;
+  --sidebar-line: #e2eaf0;
+  --sidebar-blue: #0a6ea6;
+  --sidebar-selected: #e8f3fa;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 12px;
+  background: white;
+  border-inline-end: 1px solid var(--sidebar-line);
+  color: var(--sidebar-ink);
+  color-scheme: light;
+  font:
+    400 16px/1.5 Inter,
+    "Segoe UI",
+    system-ui,
+    "Noto Sans Arabic",
+    Tahoma,
+    sans-serif;
+}
+.staff-sidebar h2 {
+  margin: 16px 12px 10px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.staff-sidebar > h2:first-child {
+  margin-block-start: 0;
+}
+.staff-sidebar-link {
+  width: 100%;
+  padding: 10px 14px;
+  margin-block-end: 2px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--sidebar-ink);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.staff-sidebar-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.staff-sidebar-link:enabled:hover,
+.staff-sidebar .staff-sidebar-link[aria-current="page"] {
+  background: var(--sidebar-selected);
+  color: var(--sidebar-blue);
+}
+.staff-sidebar .staff-sidebar-link[aria-current="page"] {
+  font-weight: 700;
+}
+.staff-sidebar :focus-visible {
+  outline: 3px solid var(--sidebar-blue);
+  outline-offset: 2px;
+}
+.staff-sidebar-account {
+  margin-block-start: auto;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--sidebar-line);
+}
+.staff-sidebar-account ul {
+  margin: 0 12px;
+  padding-inline-start: 1em;
+  font-size: 13px;
+}
+.staff-sidebar-language {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--sidebar-selected);
+}
+.staff-sidebar-language button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--sidebar-blue);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+.staff-sidebar-language button[aria-pressed="true"] {
+  color: white;
+  background: var(--sidebar-blue);
+}
+@media (max-width: 700px) {
+  .staff-sidebar {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--sidebar-line);
+  }
+}
