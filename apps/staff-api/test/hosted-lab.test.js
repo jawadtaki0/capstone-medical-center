@@ -129,7 +129,7 @@ test("Lab crosses authenticated stores and cannot restore a withdrawn version", 
       email: "parent@example.invalid",
       emailVerifiedAt: at,
       verifiedWhatsAppPhone: phone,
-      profiles: [patient],
+      profiles: [{ ...patient, relationship: "self" }],
       revision: 0,
       sessions: [sessionRecord(session)],
     };
@@ -250,6 +250,13 @@ test("Lab crosses authenticated stores and cannot restore a withdrawn version", 
     assert.equal((await download(profileId)).status, 404);
     assert.equal((await download(patient.id, otherSession)).status, 404);
     assert.equal((await download(patient.id, "")).status, 401);
+    const downloadAudits = await hosted.db
+      .collection("patient_account_access_audit")
+      .find({ type: "lab_download" })
+      .toArray();
+    assert.equal(downloadAudits.length, 1);
+    assert.equal(downloadAudits[0].accountId, account._id);
+    assert.equal(downloadAudits[0].profileId, patient.id);
     const repeated = await Promise.all([
       service.staff(lastRelease),
       service.staff(lastRelease),
