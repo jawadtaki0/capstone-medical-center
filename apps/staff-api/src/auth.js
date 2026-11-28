@@ -157,6 +157,7 @@ export function createAuthService({
   publicationDeliveryBlocked = false,
   assistantMatcher = null,
   labEnabled = false,
+  assistantLabEnabled = labEnabled,
   operationsEnrollment,
 }) {
   if (!db || !client?.startSession || !vault?.encrypt || !vault?.decrypt)
@@ -883,6 +884,7 @@ export function createAuthService({
       transaction,
       authenticated,
       now,
+      labEnabled,
     }),
     get websiteRequests() {
       if (!requestIntegration)
@@ -951,7 +953,7 @@ export function createAuthService({
         summary: () => services.summary,
         bookings: () => services.bookings,
         matcher: assistantMatcher,
-        labEnabled,
+        labEnabled: assistantLabEnabled,
         chats: this.assistantChats,
       }));
     },

@@ -18,6 +18,14 @@ function bearer(request) {
   return match[1];
 }
 
+export function hasStaffLab({ demoMode, database, testReview }) {
+  return Boolean(
+    demoMode &&
+      (database === "capstone_staff_dev" ||
+        (database === "capstone_staff_test" && testReview)),
+  );
+}
+
 export function createApp({
   db,
   client,
@@ -32,14 +40,16 @@ export function createApp({
   operationsEnrollment,
 } = {}) {
   const app = express();
-  const labEnabled = Boolean(
-    demoMode &&
-      ((db?.databaseName === "capstone_staff_test" &&
-        process.env.CEDAR_LAB_REVIEW === "1") ||
-        (db?.databaseName === "capstone_staff_dev" &&
-          requestIntegration?.mode === "normal-hosted" &&
-          requestIntegration.transport.lab)),
-  );
+  const labEnabled = hasStaffLab({
+    demoMode,
+    database: db?.databaseName,
+    testReview: process.env.CEDAR_LAB_REVIEW === "1",
+  });
+  const assistantLabEnabled =
+    labEnabled &&
+    (db?.databaseName === "capstone_staff_test" ||
+      (requestIntegration?.mode === "normal-hosted" &&
+        Boolean(requestIntegration.transport.lab)));
   const auth =
     db && client && vault
       ? createAuthService({
@@ -53,6 +63,7 @@ export function createApp({
           publicationDeliveryBlocked,
           assistantMatcher,
           labEnabled,
+          assistantLabEnabled,
           operationsEnrollment,
         })
       : null;

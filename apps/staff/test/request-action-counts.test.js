@@ -32,8 +32,9 @@ const hook = registerHooks({
 after(() => hook.deregister());
 
 test("request action counters distinguish zero, unknown and stale values without false amber", async () => {
-  const { default: Count } =
-    await import("../src/components/RequestActionCount.jsx");
+  const { default: Count } = await import(
+    "../src/components/RequestActionCount.jsx"
+  );
   const render = (value, stale = false) =>
     renderToStaticMarkup(
       createElement(Count, {
@@ -55,8 +56,9 @@ test("request action counters distinguish zero, unknown and stale values without
 });
 
 test("Requests and Messages tabs use independent authorized action totals; History has no action badge", async () => {
-  const { default: Requests } =
-    await import("../src/components/WebsiteRequests.jsx");
+  const { default: Requests } = await import(
+    "../src/components/WebsiteRequests.jsx"
+  );
   const markup = renderToStaticMarkup(
     createElement(Requests, {
       api: {},
@@ -94,6 +96,10 @@ test("sidebar counter rows wrap separately and active navigation retains its blu
     "utf8",
   );
   assert.match(workspace, /actionCounts=\{summary\?\.counts\}/);
-  assert.match(workspace, /Requests awaiting decision/);
-  assert.match(workspace, /Messages to send/);
+  const sidebar = readFileSync(
+    new URL("../src/components/StaffSidebar.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(sidebar, /Requests awaiting decision/);
+  assert.match(sidebar, /Messages to send/);
 });

@@ -52,10 +52,10 @@ test("Staff AI offers Admin the existing Lab operations and preserves other role
 });
 
 test("The workspace distinguishes an unassigned Clinic from an empty queue and keeps a sync retry visible", () => {
-  const workspace = source("../src/components/Workspace.jsx");
+  const workspace = source("../src/components/StaffSidebar.jsx");
   assert.match(workspace, /No Clinic assignment/);
   assert.match(workspace, /Request sync unavailable/);
-  assert.match(workspace, />\s*Retry\s*</);
+  assert.match(workspace, /"Retry"/);
 });
 
 test("Duplicate review has a same-person option in addition to the existing two choices", () => {

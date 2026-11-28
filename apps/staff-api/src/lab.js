@@ -6,7 +6,8 @@ import { hasLabCollection } from "../../staff/shared/lab-collection.js";
 import { labNotice, labMessage } from "../../staff/shared/lab-notice.js";
 import { canonicalPhone } from "../../staff/shared/contact-input.js";
 
-const allowed = ["Admin", "Lab Admin", "Receptionist"];
+export const canAccessLab = (roles) =>
+  roles.some((role) => ["Admin", "Lab Admin", "Receptionist"].includes(role));
 export function labExportFilename(order, version, corrected) {
   const patient = order.patientName
     ?.normalize("NFKC")
@@ -52,7 +53,7 @@ export function createLabService({
       const requireRole = (can) => {
         if (!can) fail("This Lab action is not permitted.", 403);
       };
-      requireRole(roles.some((role) => allowed.includes(role)));
+      requireRole(canAccessLab(roles));
       const options = { session };
       if (action === "list")
         return {

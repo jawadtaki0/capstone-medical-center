@@ -76,10 +76,6 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.staff-sidebar-link[aria-current="page"]:hover:not(:disabled) {
-  background: var(--staff-blue);
-  color: white;
-}
 .staff-today-activity {
   list-style: none;
   padding: 0;

@@ -34,36 +34,15 @@ const icons = {
   viewed: "◉",
 };
 const beirutDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" });
-const navIcons = {
-  today: "◷",
-  assistant: "✦",
-  patients: "☺",
-  bookings: "▦",
-  lab: "⚗",
-  activity: "↺",
-  requests: "◇",
-};
-const navCopy = {
-  today: "nToday",
-  assistant: "nAI",
-  patients: "nPatients",
-  bookings: "nBookings",
-  lab: "nLab",
-  activity: "nActivity",
-};
-
 export default function ActivityPage({
   api,
   roles,
   handoff,
   handoffVersion,
-  nav,
   navigate,
-  onSignOut,
-  attention,
-  busy,
+  canOpen,
+  lang,
 }) {
-  const [lang, setLang] = useState("en");
   const [filters, setFilters] = useState({
     ...emptyFilters,
     ...activityHandoff(handoff),
@@ -255,61 +234,10 @@ export default function ActivityPage({
     today?.filter((x) => x.source === "staff_ai").length,
     today?.filter((x) => x.source === "website").length,
   ];
-  const scope = roles
-    .map(
-      (role) =>
-        ({
-          Admin: c.admin,
-          "Clinic Admin": c.clinic,
-          "Lab Admin": c.lab,
-          Receptionist: c.reception,
-        })[role] ?? role,
-    )
-    .join(" · ");
   const opener = visible?.target;
   return (
     <section className="cedar-activity" dir={ar ? "rtl" : "ltr"} lang={lang}>
-      <header className="top">
-        <div className="brand">
-          <div className="logo" aria-hidden="true">
-            C
-          </div>
-          <div>
-            Cedar Staff<small>{c.nActivity}</small>
-          </div>
-        </div>
-        <span className="sp" />
-        <div className="seg" aria-label={tr("Language", "اللغة")}>
-          <button aria-pressed={!ar} onClick={() => setLang("en")}>
-            EN
-          </button>
-          <button aria-pressed={ar} onClick={() => setLang("ar")}>
-            ع
-          </button>
-        </div>
-        <button className="btn" disabled={busy} onClick={onSignOut}>
-          {tr("Sign out", "تسجيل الخروج")}
-        </button>
-      </header>
-      {attention}
       <div className="shell">
-        <nav aria-label={c.workspace}>
-          <h6>{c.workspace}</h6>
-          {nav.map((view) => (
-            <button
-              type="button"
-              className={view === "activity" ? "act" : undefined}
-              aria-current={view === "activity" ? "page" : undefined}
-              key={view}
-              disabled={busy}
-              onClick={() => navigate({ view })}
-            >
-              <span aria-hidden="true">{navIcons[view]}</span>{" "}
-              {c[navCopy[view]] ?? tr("Website requests", "طلبات الموقع")}
-            </button>
-          ))}
-          <p className="cedar-activity-role">{scope}</p>
-        </nav>
         <section className="activity-main">
           <div className="eyebrow">{c.nActivity}</div>
           <h1 tabIndex={-1}>{c.h1}</h1>
@@ -640,7 +568,7 @@ export default function ActivityPage({
                       })}
                   </ol>
                 )}
-                {opener && nav.includes(opener.view) && (
+                {opener && canOpen(opener.view) && (
                   <button
                     className="btn pri cedar-open-record"
                     onClick={() => navigate(opener)}
