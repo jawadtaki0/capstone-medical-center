@@ -15,22 +15,13 @@ export function staffNavigation(roles, caps) {
   add(clinicalGroup, "bookings", caps.bookingView);
   add(clinicalGroup, "queue", caps.queue);
   add("clinic", "professionals", caps.operations && caps.professionals);
-  if (clinicalGroup !== "lab")
-    add(
-      clinicalGroup,
-      "schedule",
-      caps.operations && (caps.schedules || caps.serviceHours),
-    );
+  if (clinicalGroup !== "lab") add(clinicalGroup, "schedule", caps.operations);
   if (clinic && !admin)
     add("clinic", "website-updates", caps.operations && caps.schedules);
   add("lab", "lab", caps.lab);
   if (clinicalGroup === "lab") {
     add("lab", "patients", caps.patients);
-    add(
-      "lab",
-      "schedule",
-      caps.operations && (caps.schedules || caps.serviceHours),
-    );
+    add("lab", "schedule", caps.operations);
   }
   add("administration", "directory", caps.directory);
   if (admin)
