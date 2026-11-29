@@ -4,7 +4,11 @@ import PreviewDialog from "./WebsiteRequestDialog.jsx";
 import { REQUEST_REASONS } from "../../../../shared/website-request-contract.mjs";
 import RequestNoticeDialog from "./RequestNoticeDialog.jsx";
 import { createRequestListLoader } from "../lib/requestList.js";
-import { nameKey, PATIENT_FIELDS, patientAgeLabel } from "../../shared/patient-input.js";
+import {
+  nameKey,
+  PATIENT_FIELDS,
+  patientAgeLabel,
+} from "../../shared/patient-input.js";
 import RequestActionCount from "./RequestActionCount.jsx";
 import "../website-requests.css";
 
@@ -719,7 +723,8 @@ export default function WebsiteRequests({
                             {c.classification}: {fullName(c)}
                           </strong>
                           <br />
-                          DOB: {c.dateOfBirth} · Age: {patientAgeLabel(c.dateOfBirth)} · Submitted DOB:{" "}
+                          DOB: {c.dateOfBirth} · Age:{" "}
+                          {patientAgeLabel(c.dateOfBirth)} · Submitted DOB:{" "}
                           {r.patient.dateOfBirth}
                           {c.dateOfBirth !== r.patient.dateOfBirth
                             ? " — dates differ"
@@ -733,9 +738,9 @@ export default function WebsiteRequests({
                     {detail.matches.candidates.length === 0 &&
                       !detail.matches.hasMore && (
                         <p className="request-note">
-                          No matching patients found. Confirming creates and
-                          links a patient only if the registry still has no
-                          candidates. Opening this request creates nothing.
+                          {detail.verifiedWebsitePatient
+                            ? "This request is linked to a verified website profile. Confirming uses that profile’s patient record."
+                            : "No matching patients found. Confirming creates and links a patient only if the registry still has no candidates. Opening this request creates nothing."}
                         </p>
                       )}
                     {needsPatientReview && (
