@@ -129,7 +129,8 @@ export default function AssistantPanel({
   const id = useId(),
     generation = useRef(0),
     pending = useRef(false),
-    end = useRef(null),
+    conversation = useRef(null),
+    following = useRef(true),
     language = useRef("en"),
     chat = useRef(null);
   const [turns, setTurns] = useState([]),
@@ -178,6 +179,7 @@ export default function AssistantPanel({
     }
   }
   function start() {
+    following.current = true;
     generation.current++;
     pending.current = false;
     language.current = "en";
@@ -202,6 +204,7 @@ export default function AssistantPanel({
       const today = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Beirut",
       }).format(new Date());
+      following.current = true;
       setTurns(
         saved.turns.map(({ id: turnId, question, reply, outcome }) => ({
           id: turnId,
@@ -241,7 +244,8 @@ export default function AssistantPanel({
     };
   }, []);
   useEffect(() => {
-    if (turns.length > 1) end.current?.scrollIntoView({ block: "nearest" });
+    const log = conversation.current;
+    if (following.current && log) log.scrollTop = log.scrollHeight;
   }, [turns]);
 
   return (
@@ -306,7 +310,19 @@ export default function AssistantPanel({
           </ul>
         </details>
       )}
-      <div className="assistant-turns" role="log" aria-live="polite">
+      <div
+        className="assistant-turns"
+        ref={conversation}
+        tabIndex={0}
+        role="log"
+        aria-label="Conversation"
+        aria-live="polite"
+        onScroll={(event) => {
+          const log = event.currentTarget;
+          following.current =
+            log.scrollHeight - log.scrollTop - log.clientHeight <= 24;
+        }}
+      >
         {turns.map(({ id: turnId, question, reply, outcome }) => {
           const rtl = reply.language === "ar";
           return (
@@ -414,7 +430,6 @@ export default function AssistantPanel({
             </div>
           );
         })}
-        <div ref={end} />
       </div>
       {busy && <LoadingStatus label="Checking…" />}
       {error && (

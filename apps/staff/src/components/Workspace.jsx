@@ -225,7 +225,12 @@ export default function Workspace({
     }
   }
   useEffect(() => {
-    content.current?.querySelector("h1")?.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: "instant" });
+    const heading = content.current?.querySelector("h1");
+    const top = heading?.getBoundingClientRect().top;
+    if (top >= window.innerHeight)
+      window.scrollTo({ top: top - 16, behavior: "instant" });
+    (heading ?? content.current)?.focus({ preventScroll: true });
   }, [view]);
   return (
     <div className="staff-workspace" dir={lang === "ar" ? "rtl" : "ltr"}>

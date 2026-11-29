@@ -1,3 +1,4 @@
+import { lists } from "./lists.js";
 import { StaffError } from "../errors.js";
 import { beirutClock } from "../booking-model.js";
 import { allowFields } from "../management-validation.js";
@@ -133,11 +134,14 @@ export function createAssistantService({
     return {
       counts,
       today: beirutClock(at).date,
-      capabilities: capabilitiesFor(
-        context.account.roles,
-        capabilities,
-        labEnabled && lab,
-      ),
+      capabilities: {
+        ...capabilitiesFor(
+          context.account.roles,
+          capabilities,
+          labEnabled && lab,
+        ),
+        listLab: capabilities.lab === true,
+      },
     };
   }
   // A named doctor is matched against published sessions, never guessed.
@@ -287,6 +291,24 @@ export function createAssistantService({
         ...extra,
       });
 
+      if (routed.kind === "list_clarify")
+        return answer(
+          "list_clarify",
+          language === "ar"
+            ? "أي قائمة تريد عرضها أولاً؟ اذكر قائمة واحدة."
+            : "Which list would you like to see first? Name one list.",
+        );
+      if (routed.kind === "list") {
+        const list = lists[routed.topic];
+        if (!capabilities[list.needs]) return answer("denied", replies.denied);
+        if (list.view)
+          return answer("list", list[language], {
+            actions: [{ view: list.view }],
+          });
+        // Use the existing scoped date/session reader for Clinic sessions.
+        routed = { kind: "topic", topic: "sessions" };
+      }
+
       if (routed.kind !== "topic")
         return answer(routed.kind, replies[routed.kind], {
           suggestions: offer(routed.suggestions),
@@ -337,7 +359,7 @@ export function createAssistantService({
         {
           date,
           actions,
-          sessions: found.sessions.map((s) => ({
+          sessions: found.sessions.slice(0, 12).map((s) => ({
             id: s.id,
             professionalName: s.professionalName,
             clinicName: s.clinicName,
