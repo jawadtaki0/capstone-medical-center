@@ -11,8 +11,15 @@
 }
 .assistant-turns {
   display: grid;
+  max-block-size: min(34rem, 55dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   gap: 1rem;
   min-width: 0;
+}
+.assistant-turns:focus-visible {
+  outline: 3px solid var(--staff-blue);
+  outline-offset: 2px;
 }
 .assistant-turn {
   display: grid;
