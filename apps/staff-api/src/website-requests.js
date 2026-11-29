@@ -82,7 +82,7 @@ export function createWebsiteRequestService({
   const websitePatients = createWebsitePatientAccess({ db });
   async function verifiedBookingProfile(request) {
     if (
-      !config.transport.lab ||
+      !config.transport?.lab ||
       Object.hasOwn(request, "guestCancellationExpiresAt")
     )
       return null;
