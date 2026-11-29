@@ -651,6 +651,46 @@ export function createBookingService({
   ];
   return {
     processPatientReschedule,
+    listConfirmedForDate: (token, requestedDate) =>
+      run(token, false, async (session, context, authority) => {
+        const date = dateOnly(requestedDate);
+        const scopeIds = authority.scopes
+          .filter((scope) => canView(context, authority, scope.id))
+          .map((scope) => scope.id);
+        if (!scopeIds.length)
+          throw fail(
+            "booking_forbidden",
+            "Administrator authority or an assigned Clinic is required.",
+            403,
+          );
+        const limit = 12;
+        const fields = {
+          patientName: 1,
+          professionalName: 1,
+          startTime: 1,
+          endTime: 1,
+        };
+        const found = await bookings
+          .find(
+            { date, status: "confirmed", scopeId: { $in: scopeIds } },
+            { session, projection: { _id: 0, ...fields } },
+          )
+          .sort({ startTime: 1, ordinal: 1 })
+          .limit(limit + 1)
+          .maxTimeMS(2000)
+          .toArray();
+        return {
+          rows: found
+            .slice(0, limit)
+            .map(({ patientName, professionalName, startTime, endTime }) => ({
+              patientName,
+              professionalName,
+              startTime,
+              endTime,
+            })),
+          hasMore: found.length > limit,
+        };
+      }),
     affected: (token, input) =>
       run(token, false, async (session, context, a) => {
         allowFields(input, ["cursor"]);

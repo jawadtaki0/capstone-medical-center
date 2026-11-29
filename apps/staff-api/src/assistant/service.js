@@ -5,7 +5,7 @@ import { allowFields } from "../management-validation.js";
 import { TOPICS, TOPIC_IDS, capabilitiesFor, allowedTopics } from "./topics.js";
 import { routeMessage } from "./routing.js";
 import { plain } from "./text.js";
-import { readDate, readDates } from "./dates.js";
+import { readBookingDate, readDate, readDates } from "./dates.js";
 import { readPrefill } from "./prefill.js";
 
 const invalid = () =>
@@ -227,9 +227,12 @@ export function createAssistantService({
         TOPICS.find((t) => t.id === input.topic)[reply.language].label;
       // Availability is a fact of the moment, so it is not kept.
       const { sessions, items, task, ...kept } = reply;
+      if (reply.kind === "booking_list") kept.steps = [];
       const turnId = await chats.append(token, id, question, {
         ...kept,
-        ...(sessions || items ? { stale: true } : {}),
+        ...(sessions || items || reply.kind === "booking_list"
+          ? { stale: true }
+          : {}),
         ...(task ? { task: { type: task.type, prefill: task.prefill } } : {}),
       });
       return { ...reply, turnId };
@@ -301,6 +304,45 @@ export function createAssistantService({
       if (routed.kind === "list") {
         const list = lists[routed.topic];
         if (!capabilities[list.needs]) return answer("denied", replies.denied);
+        if (routed.topic === "bookings") {
+          const ar = language === "ar";
+          const date = readBookingDate(text, today);
+          if (!date)
+            return answer(
+              "list_clarify",
+              ar
+                ? "أي تاريخ تريد عرض حجوزاته؟"
+                : "Which date should I show bookings for?",
+              {
+                actions: [{ view: "bookings" }],
+              },
+            );
+          const { rows, hasMore } = await bookings().listConfirmedForDate(
+            token,
+            date,
+          );
+          const heading = rows.length
+            ? ar
+              ? `الحجوزات المؤكدة في ${date} · بتوقيت بيروت`
+              : `Confirmed bookings for ${date} · Beirut time`
+            : ar
+              ? `لا توجد حجوزات مؤكدة في ${date} ضمن نطاقك.`
+              : `No confirmed bookings for ${date} in your scope.`;
+          return answer(
+            "booking_list",
+            hasMore
+              ? `${heading}. ${ar ? "افتح الحجوزات لعرض بقية القائمة." : "Open Bookings for the rest of the list."}`
+              : heading,
+            {
+              date,
+              steps: rows.map(
+                ({ patientName, professionalName, startTime, endTime }) =>
+                  `${patientName} · ${professionalName} · ${startTime}–${endTime}`,
+              ),
+              actions: [{ view: "bookings" }],
+            },
+          );
+        }
         if (list.view)
           return answer("list", list[language], {
             actions: [{ view: list.view }],
