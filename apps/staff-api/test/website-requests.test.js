@@ -108,7 +108,7 @@ test("expired Refresh commits revocation but performs no public intake or outbou
     config.transport.pull = pull;
   }
 });
-async function submitted(suffix = "A") {
+async function submitted(suffix = "A", owner) {
   const patient = {
     firstName: `Synthetic${suffix}`,
     fatherName: "Father",
@@ -131,6 +131,7 @@ async function submitted(suffix = "A") {
       honeypot: "",
     },
     randomUUID(),
+    owner,
   );
   good(await post("refresh", {}));
   return receipt;
@@ -167,6 +168,59 @@ async function confirmation(r) {
     },
   };
 }
+test("a confirmed signed-in request uses its verified website patient without a duplicate", async () => {
+  const owner = { accountId: randomUUID(), profileId: randomUUID() };
+  const receipt = await submitted("Verified", owner);
+  const row = await f.db
+    .collection("website_request_inbox")
+    .findOne({ _id: receipt.requestId });
+  const { preferredLanguage, ...patient } = row.patient;
+  config.transport.lab = async (body) => {
+    assert.deepEqual(body, {
+      action: "booking-profile",
+      requestId: receipt.requestId,
+    });
+    return { profile: { ...owner, patient } };
+  };
+  try {
+    const { request, verifiedWebsitePatient } = good(
+      await post("detail", { id: receipt.requestId }),
+    );
+    assert.equal(verifiedWebsitePatient, true);
+    assert.equal(
+      await f.db.collection("patients").findOne({ _id: owner.profileId }),
+      null,
+    );
+    const review = good(await post("review", { id: request.id }));
+    const response = good(
+      await post("confirm", {
+        id: request.id,
+        revision: request.revision,
+        patientMode: "create_if_unmatched",
+        booking: {
+          date,
+          scopeId: request.scopeId,
+          sourceSessionId: request.selection.sourceSessionId,
+          sessionVersion: review.session.version,
+          idempotencyKey: randomUUID(),
+        },
+      }),
+    );
+    assert.equal(response.request.linkedPatientId, owner.profileId);
+    const saved = await f.db
+      .collection("patients")
+      .findOne({ _id: owner.profileId });
+    assert.equal(saved.websiteAccountId, owner.accountId);
+    assert.equal(
+      await f.db
+        .collection("patients")
+        .countDocuments({ firstName: patient.firstName }),
+      1,
+    );
+  } finally {
+    delete config.transport.lab;
+  }
+});
 test("Admin and assigned Clinic staff process requests within their grants", async () => {
   const r = await submitted();
   for (const [roles, grant, ok] of [
@@ -822,7 +876,9 @@ test("An assistant-reviewed move records the authenticated confirmer", async () 
   });
   good(await a.publish(date));
   const { request } = await linked("Assistantmove");
-  const original = good(await post("confirm", await confirmation(request))).request;
+  const original = good(
+    await post("confirm", await confirmation(request)),
+  ).request;
   const staff = (action, body) =>
     f.request("/bookings/" + action, {
       method: "POST",
@@ -843,7 +899,10 @@ test("An assistant-reviewed move records the authenticated confirmer", async () 
   assert.equal((await staff("reschedule-assistant", input)).status, 400);
   const approved = { ...input, sessionVersion: target.version };
   const moved = good(await staff("reschedule-assistant", approved));
-  assert.equal(good(await staff("reschedule-assistant", approved)).replayed, true);
+  assert.equal(
+    good(await staff("reschedule-assistant", approved)).replayed,
+    true,
+  );
   const change = await f.db.collection("booking_changes").findOne({
     bookingId: moved.booking.id,
     action: "rescheduled",
