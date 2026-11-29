@@ -14,6 +14,7 @@ const unavailable = () =>
 export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
   const crypto = requestCrypto(key);
   const accounts = db.collection("patient_accounts");
+  const requests = db.collection("website_requests");
   const reports = db.collection("hosted_lab_reports");
   const profiles = db.collection("hosted_lab_profiles");
   const context = ({ _id, accountId, profileId, digest }) =>
@@ -41,8 +42,10 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
     if (!report) {
       const current = await reports.findOne(filter);
       if (!current) return null;
-      if (current.emailStatus === "sending" &&
-          Date.now() - current.emailStartedAt > 30_000)
+      if (
+        current.emailStatus === "sending" &&
+        Date.now() - current.emailStartedAt > 30_000
+      )
         return "unconfirmed";
       return current.emailStatus ?? "skipped";
     }
@@ -64,8 +67,11 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
         } catch (error) {
           // SES supplies no idempotency key. Retry explicit rejection only;
           // a timeout or lost response might already have delivered the email.
-          emailStatus = /^http_4\d\d$/.test(error?.deliveryReason) &&
-            error.deliveryReason !== "http_408" ? "failed" : "unconfirmed";
+          emailStatus =
+            /^http_4\d\d$/.test(error?.deliveryReason) &&
+            error.deliveryReason !== "http_408"
+              ? "failed"
+              : "unconfirmed";
         }
       }
     }
@@ -156,6 +162,49 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
       return { bytes, filename: report.filename };
     },
     async staff(input) {
+      if (input?.action === "booking-profile") {
+        exact(input, ["action", "requestId"]);
+        if (
+          typeof input.requestId !== "string" ||
+          !/^[a-f0-9]{64}$/u.test(input.requestId)
+        )
+          throw unavailable();
+        const request = await requests.findOne(
+          { _id: input.requestId, purgedAt: { $exists: false } },
+          { projection: { owner: 1 } },
+        );
+        if (!request) throw unavailable();
+        if (!request.owner) return { profile: null };
+        const { accountId, profileId } = request.owner;
+        const account = await accounts.findOne(
+          { _id: accountId },
+          {
+            projection: {
+              profiles: 1,
+              verifiedWhatsAppPhone: 1,
+              emailVerifiedAt: 1,
+            },
+          },
+        );
+        if (!authorized(account, profileId)) throw unavailable();
+        const profile = account.profiles.find(
+          (record) => record.id === profileId && !record.revokedAt,
+        );
+        return {
+          profile: {
+            accountId,
+            profileId,
+            patient: Object.fromEntries(
+              PATIENT_FIELDS.map((field) => [
+                field,
+                field === "phone"
+                  ? account.verifiedWhatsAppPhone
+                  : profile[field],
+              ]),
+            ),
+          },
+        };
+      }
       if (input?.action === "retry-release-email") {
         exact(input, ["action", "reportId"]);
         if (!id.test(input.reportId ?? "")) throw unavailable();
@@ -295,7 +344,9 @@ export function createHostedLab({ db, key, deliverReportNotice, signInUrl }) {
       if (stored?.state === "withdrawn") return { withdrawn: true };
       if (!stored || context(stored) !== context(record)) throw unavailable();
       const emailStatus = await notify(reportId);
-      return emailStatus ? { released: true, emailStatus } : { withdrawn: true };
+      return emailStatus
+        ? { released: true, emailStatus }
+        : { withdrawn: true };
     },
   };
 }

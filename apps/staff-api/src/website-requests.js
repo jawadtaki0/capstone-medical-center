@@ -32,6 +32,7 @@ import {
 import { websiteNoticeText } from "../../../shared/website-notice.mjs";
 import { phoneNumber } from "../../staff/shared/contact-input.js";
 import { nameKey, PATIENT_FIELDS } from "../../staff/shared/patient-input.js";
+import { createWebsitePatientAccess } from "../../../shared/website-patient-access.mjs";
 export const CEDAR_REQUEST_COLLECTIONS = [
   "website_request_inbox",
   "website_request_sync",
@@ -78,6 +79,37 @@ export function createWebsiteRequestService({
     events = db.collection("website_request_events"),
     crypto = requestCrypto(config.key);
   const fail = (code, msg, status = 409) => new StaffError(code, msg, status);
+  const websitePatients = createWebsitePatientAccess({ db });
+  async function verifiedBookingProfile(request) {
+    if (
+      !config.transport?.lab ||
+      Object.hasOwn(request, "guestCancellationExpiresAt")
+    )
+      return null;
+    const problem = () =>
+      fail(
+        "request_patient_profile",
+        "Cedar could not verify the website profile for this request. Leave the request unchanged and try again.",
+        503,
+      );
+    const result = await config.transport
+      .lab({ action: "booking-profile", requestId: request._id })
+      .catch(() => {
+        throw problem();
+      });
+    const profile = result?.profile;
+    if (profile === null) return null;
+    const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu;
+    if (
+      !uuid.test(profile?.accountId ?? "") ||
+      !uuid.test(profile?.profileId ?? "") ||
+      PATIENT_FIELDS.some(
+        (field) => typeof profile?.patient?.[field] !== "string",
+      )
+    )
+      throw problem();
+    return profile;
+  }
   const pendingListeners = new Set();
   const allowed = (ctx, a, scopeId) =>
     bookingAccess(
@@ -1184,9 +1216,13 @@ export function createWebsiteRequestService({
         const r = await target(session, ctx, a, input),
           patient = { ...r.patient };
         delete patient.preferredLanguage;
-        const matches = await patientService(session).check(token, {
-          record: patient,
-        });
+        const verifiedWebsitePatient =
+          r.status === "awaiting" &&
+          !r.linkedPatientId &&
+          Boolean(await verifiedBookingProfile(r));
+        const matches = verifiedWebsitePatient
+          ? { candidates: [], hasMore: false }
+          : await patientService(session).check(token, { record: patient });
         const ns = await notices
           .find({ requestId: r._id }, { session })
           .sort({ createdAt: -1 })
@@ -1195,6 +1231,7 @@ export function createWebsiteRequestService({
         return {
           request: dto(r),
           matches,
+          ...(verifiedWebsitePatient ? { verifiedWebsitePatient } : {}),
           existingBookings: r.linkedPatientId
             ? await db
                 .collection("bookings")
@@ -1251,6 +1288,11 @@ export function createWebsiteRequestService({
             "Review the patient discrepancies before linking.",
             400,
           );
+        if (await verifiedBookingProfile(r))
+          throw fail(
+            "request_patient_profile",
+            "Confirm this request using its verified website profile.",
+          );
         const p = (
           await patientService(session).read(token, {
             patientId: input.patientId,
@@ -1291,6 +1333,11 @@ export function createWebsiteRequestService({
         if (r.linkedPatientId) return { request: dto(r), replayed: true };
         if (r.status !== "awaiting")
           throw fail("request_decided", "This request is already decided.");
+        if (await verifiedBookingProfile(r))
+          throw fail(
+            "request_patient_profile",
+            "Confirm this request using its verified website profile.",
+          );
         const record = { ...r.patient };
         delete record.preferredLanguage;
         const result = await patientService(session).create(token, {
@@ -1323,14 +1370,16 @@ export function createWebsiteRequestService({
         exact(input, ["id"]);
         const r = await target(session, ctx, a, input);
         if (!r.linkedPatientId) {
-          const matches = await patientService(session).check(token, {
-            record: patientRecord(r),
-          });
-          if (matches.candidates.length || matches.hasMore)
-            throw fail(
-              "request_patient_review",
-              "Review and select a patient, or acknowledge a separate-patient duplicate override, before confirming.",
-            );
+          if (!(await verifiedBookingProfile(r))) {
+            const matches = await patientService(session).check(token, {
+              record: patientRecord(r),
+            });
+            if (matches.candidates.length || matches.hasMore)
+              throw fail(
+                "request_patient_review",
+                "Review and select a patient, or acknowledge a separate-patient duplicate override, before confirming.",
+              );
+          }
           const available = await bookingService(session).sessions(token, {
             date: r.selection.date,
           });
@@ -1474,7 +1523,44 @@ export function createWebsiteRequestService({
             "This requested session changed. It cannot be silently rescheduled.",
           );
         let booking = input.booking;
-        if (autoCreate) {
+        const profile = await verifiedBookingProfile(r);
+        if (profile) {
+          const { accountId, profileId, patient } = profile;
+          await websitePatients.sync(
+            accountId,
+            [{ ...patient, id: profileId }],
+            at,
+            session,
+          );
+          const linked = await websitePatients.linkedPatient(
+            accountId,
+            profileId,
+            session,
+          );
+          if (!linked || (!autoCreate && linked._id !== r.linkedPatientId))
+            throw fail(
+              "request_patient_profile",
+              "This patient is not the verified website profile. Leave the request unchanged for review.",
+            );
+          const saved = await db
+            .collection("patients")
+            .findOne(
+              { _id: linked._id },
+              { session, projection: { revision: 1 } },
+            );
+          if (autoCreate) {
+            r.linkedPatientId = linked._id;
+            r.matchAcknowledged = true;
+            booking = {
+              ...input.booking,
+              patientId: linked._id,
+              patientRevision: saved.revision,
+            };
+            await audit(session, r, ctx, "website_profile_linked", at, {
+              patientId: linked._id,
+            });
+          }
+        } else if (autoCreate) {
           const created = await patientService(session).createIfUnmatched(
             token,
             { record: patientRecord(r) },

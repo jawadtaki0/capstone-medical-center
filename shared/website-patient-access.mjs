@@ -135,5 +135,5 @@ export function createWebsitePatientAccess({ db }) {
       missing();
     return { bytes, filename: report.filename };
   }
-  return { sync, profiles, list, download };
+  return { sync, profiles, list, download, linkedPatient: exactPatient };
 }
