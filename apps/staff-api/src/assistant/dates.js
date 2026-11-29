@@ -22,6 +22,40 @@ const real = (day) => {
 export const westernDigits = (text) =>
   text.replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
 
+const hourWords = [
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+];
+
+export function readNextHours(message) {
+  const text = westernDigits(plain(message));
+  if (/(?:الساعتين|ساعتين) (?:الجايين|القادمتين|القادمين)/u.test(text))
+    return 2;
+  if (/الساعه (?:الجايه|القادمه)|الساعة (?:الجاية|القادمة)/u.test(text))
+    return 1;
+  const en = /\bnext\s+(?:(\d+|[a-z]+)\s+)?hours?\b/u.exec(text);
+  const ar =
+    /(\d+)\s*(?:ساعات|ساعه|ساعة)\s*(?:الجايه|القادمه|الجاية|القادمة)?/u.exec(
+      text,
+    );
+  if (!en && !ar) return undefined;
+  const literal = en ? (en[1] ?? "1") : ar[1];
+  const count = /^\d+$/u.test(literal)
+    ? Number(literal)
+    : hourWords.indexOf(literal) + 1;
+  return count >= 1 && count <= 24 ? count : null;
+}
+
 const MONTHS = [
   ["january", "jan", "كانون الثاني", "يناير"],
   ["february", "feb", "شباط", "فبراير"],

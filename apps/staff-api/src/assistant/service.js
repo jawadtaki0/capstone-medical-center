@@ -5,7 +5,12 @@ import { allowFields } from "../management-validation.js";
 import { TOPICS, TOPIC_IDS, capabilitiesFor, allowedTopics } from "./topics.js";
 import { routeMessage } from "./routing.js";
 import { plain } from "./text.js";
-import { readBookingDate, readDate, readDates } from "./dates.js";
+import {
+  readBookingDate,
+  readDate,
+  readDates,
+  readNextHours,
+} from "./dates.js";
 import { readPrefill } from "./prefill.js";
 
 const invalid = () =>
@@ -120,6 +125,7 @@ export function createAssistantService({
   now,
   summary,
   bookings,
+  lab: labOrders,
   matcher,
   labEnabled,
   chats,
@@ -133,6 +139,7 @@ export function createAssistantService({
     const { capabilities, counts } = await summary().read(token);
     return {
       counts,
+      at,
       today: beirutClock(at).date,
       capabilities: {
         ...capabilitiesFor(
@@ -227,12 +234,11 @@ export function createAssistantService({
         TOPICS.find((t) => t.id === input.topic)[reply.language].label;
       // Availability is a fact of the moment, so it is not kept.
       const { sessions, items, task, ...kept } = reply;
-      if (reply.kind === "booking_list") kept.steps = [];
+      const scopedRows = ["booking_list", "lab_list"].includes(reply.kind);
+      if (scopedRows) kept.steps = [];
       const turnId = await chats.append(token, id, question, {
         ...kept,
-        ...(sessions || items || reply.kind === "booking_list"
-          ? { stale: true }
-          : {}),
+        ...(sessions || items || scopedRows ? { stale: true } : {}),
         ...(task ? { task: { type: task.type, prefill: task.prefill } } : {}),
       });
       return { ...reply, turnId };
@@ -259,7 +265,7 @@ export function createAssistantService({
         (input.lab !== undefined && typeof input.lab !== "boolean")
       )
         throw invalid();
-      const { capabilities, today, counts } = await person(
+      const { capabilities, today, at, counts } = await person(
         token,
         input.lab === true,
       );
@@ -304,8 +310,101 @@ export function createAssistantService({
       if (routed.kind === "list") {
         const list = lists[routed.topic];
         if (!capabilities[list.needs]) return answer("denied", replies.denied);
+        const ar = language === "ar";
+        if (["bookings", "lab"].includes(routed.topic)) {
+          const hours = readNextHours(text);
+          const actions = [{ view: list.view }];
+          if (hours === null)
+            return answer(
+              "list_clarify",
+              ar
+                ? "اختر مدة من ساعة إلى ٢٤ ساعة."
+                : "Choose a window from 1 to 24 hours.",
+              { actions },
+            );
+          if (hours && routed.topic === "lab")
+            return answer(
+              "list_clarify",
+              ar
+                ? "تُعرض طلبات المختبر حسب وقت التسجيل. اختر اليوم أو تاريخًا محددًا لعرض الطلبات المسجّلة."
+                : "Lab orders are listed by registration time. Choose today or a specific date to see registered orders.",
+              { actions },
+            );
+          if (hours) {
+            const end = new Date(+at + hours * 3_600_000);
+            const { rows, hasMore } = await bookings().listConfirmedStarting(
+              token,
+              { start: at, end },
+            );
+            const heading = ar
+              ? `الحجوزات المؤكدة خلال الساعات القادمة (${hours}) · بتوقيت بيروت`
+              : `Confirmed bookings starting in the next ${hours} ${hours === 1 ? "hour" : "hours"} · Beirut time`;
+            const empty = ar
+              ? "لا توجد حجوزات مؤكدة تبدأ خلال هذه المدة ضمن نطاقك."
+              : "No confirmed bookings start in this window in your scope.";
+            const overflow = ar
+              ? "افتح الحجوزات لعرض بقية القائمة."
+              : "Open Bookings for the rest of the list.";
+            return answer(
+              "booking_list",
+              rows.length
+                ? `${heading}${hasMore ? `. ${overflow}` : ""}`
+                : empty,
+              {
+                steps: rows.map(
+                  ({
+                    date,
+                    patientName,
+                    professionalName,
+                    startTime,
+                    endTime,
+                  }) =>
+                    `${date} · ${patientName} · ${professionalName} · ${startTime}–${endTime}`,
+                ),
+                actions,
+              },
+            );
+          }
+          if (routed.topic === "lab") {
+            const date = readBookingDate(text, today);
+            if (!date) return answer("list", list[language], { actions });
+            const { rows, hasMore } = await labOrders()(token, {
+              action: "assistant-list",
+              date,
+            });
+            const heading = ar
+              ? `طلبات المختبر المسجّلة في ${date} · بتوقيت بيروت`
+              : `Lab orders registered on ${date} · Beirut time`;
+            const empty = ar
+              ? `لا توجد طلبات مختبر مسجّلة في ${date}.`
+              : `No Lab orders were registered on ${date}.`;
+            const overflow = ar
+              ? "افتح المختبر لعرض بقية القائمة."
+              : "Open Lab for the rest of the list.";
+            const arabicStatus = {
+              Registered: "مسجّل",
+              "Sample collected": "تم جمع العينة",
+              "Ready to release": "جاهز للإصدار",
+              Released: "صادر",
+              Cancelled: "ملغى",
+            };
+            return answer(
+              "lab_list",
+              rows.length
+                ? `${heading}${hasMore ? `. ${overflow}` : ""}`
+                : empty,
+              {
+                date,
+                steps: rows.map(
+                  ({ patientName, orderNumber, createdAt, status }) =>
+                    `${patientName} · ${orderNumber} · ${beirutClock(new Date(createdAt)).time} · ${ar ? (arabicStatus[status] ?? status) : status}`,
+                ),
+                actions,
+              },
+            );
+          }
+        }
         if (routed.topic === "bookings") {
-          const ar = language === "ar";
           const date = readBookingDate(text, today);
           if (!date)
             return answer(

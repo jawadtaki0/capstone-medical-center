@@ -5,6 +5,9 @@ import { renderLabPdf } from "./lab-pdf.js";
 import { hasLabCollection } from "../../staff/shared/lab-collection.js";
 import { labNotice, labMessage } from "../../staff/shared/lab-notice.js";
 import { canonicalPhone } from "../../staff/shared/contact-input.js";
+import { beirutEnd } from "../../../shared/website-request-contract.mjs";
+import { dateOnly } from "./operational-model.js";
+import { allowFields } from "./management-validation.js";
 
 export const canAccessLab = (roles) =>
   roles.some((role) => ["Admin", "Lab Admin", "Receptionist"].includes(role));
@@ -43,7 +46,7 @@ export function createLabService({
     const result = await transaction(async (session) => {
       const { action, id, revision } = input ?? {};
       const at = now();
-      if (action !== "list") await guard(session);
+      if (!["list", "assistant-list"].includes(action)) await guard(session);
       const auth = await authenticated(session, token, at);
       if (auth.failure) return auth;
       const roles = auth.account.roles;
@@ -55,6 +58,41 @@ export function createLabService({
       };
       requireRole(canAccessLab(roles));
       const options = { session };
+      if (action === "assistant-list") {
+        allowFields(input, ["action", "date"]);
+        const date = dateOnly(input.date);
+        const tomorrow = new Date(`${date}T12:00:00Z`);
+        tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+        const limit = 12;
+        const found = await orders
+          .find(
+            {
+              createdAt: {
+                $gte: beirutEnd(date, "00:00"),
+                $lt: beirutEnd(tomorrow.toISOString().slice(0, 10), "00:00"),
+              },
+            },
+            {
+              session,
+              projection: { _id: 1, patientName: 1, createdAt: 1, status: 1 },
+            },
+          )
+          .sort({ createdAt: 1, _id: 1 })
+          .limit(limit + 1)
+          .maxTimeMS(2000)
+          .toArray();
+        return {
+          rows: found
+            .slice(0, limit)
+            .map(({ _id, patientName, createdAt, status }) => ({
+              orderNumber: `LAB-${_id}`,
+              patientName,
+              createdAt,
+              status,
+            })),
+          hasMore: found.length > limit,
+        };
+      }
       if (action === "list")
         return {
           catalogue: await catalogue

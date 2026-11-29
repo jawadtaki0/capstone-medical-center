@@ -649,48 +649,75 @@ export function createBookingService({
     "scopeId",
     "sourceSessionId",
   ];
-  return {
-    processPatientReschedule,
-    listConfirmedForDate: (token, requestedDate) =>
-      run(token, false, async (session, context, authority) => {
-        const date = dateOnly(requestedDate);
-        const scopeIds = authority.scopes
-          .filter((scope) => canView(context, authority, scope.id))
-          .map((scope) => scope.id);
-        if (!scopeIds.length)
-          throw fail(
-            "booking_forbidden",
-            "Administrator authority or an assigned Clinic is required.",
-            403,
-          );
-        const limit = 12;
-        const fields = {
-          patientName: 1,
-          professionalName: 1,
-          startTime: 1,
-          endTime: 1,
-        };
-        const found = await bookings
-          .find(
-            { date, status: "confirmed", scopeId: { $in: scopeIds } },
-            { session, projection: { _id: 0, ...fields } },
-          )
-          .sort({ startTime: 1, ordinal: 1 })
-          .limit(limit + 1)
-          .maxTimeMS(2000)
-          .toArray();
-        return {
-          rows: found
-            .slice(0, limit)
-            .map(({ patientName, professionalName, startTime, endTime }) => ({
+  function assistantConfirmed(token, filter, includeDate = false) {
+    return run(token, false, async (session, context, authority) => {
+      const scopeIds = authority.scopes
+        .filter((scope) => canView(context, authority, scope.id))
+        .map((scope) => scope.id);
+      if (!scopeIds.length)
+        throw fail(
+          "booking_forbidden",
+          "Administrator authority or an assigned Clinic is required.",
+          403,
+        );
+      const limit = 12;
+      const fields = {
+        patientName: 1,
+        professionalName: 1,
+        startTime: 1,
+        endTime: 1,
+        ...(includeDate ? { date: 1 } : {}),
+      };
+      const found = await bookings
+        .find(
+          { ...filter, status: "confirmed", scopeId: { $in: scopeIds } },
+          { session, projection: { _id: 0, ...fields } },
+        )
+        .sort({ date: 1, startTime: 1, ordinal: 1 })
+        .limit(limit + 1)
+        .maxTimeMS(2000)
+        .toArray();
+      return {
+        rows: found
+          .slice(0, limit)
+          .map(
+            ({ patientName, professionalName, startTime, endTime, date }) => ({
               patientName,
               professionalName,
               startTime,
               endTime,
-            })),
-          hasMore: found.length > limit,
-        };
-      }),
+              ...(includeDate ? { date } : {}),
+            }),
+          ),
+        hasMore: found.length > limit,
+      };
+    });
+  }
+  return {
+    processPatientReschedule,
+    listConfirmedForDate: (token, requestedDate) =>
+      assistantConfirmed(token, { date: dateOnly(requestedDate) }),
+    listConfirmedStarting(token, { start, end }) {
+      // Booking slots have minute precision. Round up both bounds to keep the end exclusive.
+      const minute = (at) =>
+        beirutClock(new Date(Math.ceil(+at / 60_000) * 60_000));
+      const first = minute(start),
+        last = minute(end);
+      const filter =
+        first.date === last.date
+          ? {
+              date: first.date,
+              startTime: { $gte: first.time, $lt: last.time },
+            }
+          : {
+              $or: [
+                { date: first.date, startTime: { $gte: first.time } },
+                { date: { $gt: first.date, $lt: last.date } },
+                { date: last.date, startTime: { $lt: last.time } },
+              ],
+            };
+      return assistantConfirmed(token, filter, true);
+    },
     affected: (token, input) =>
       run(token, false, async (session, context, a) => {
         allowFields(input, ["cursor"]);

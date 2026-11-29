@@ -952,6 +952,7 @@ export function createAuthService({
         now,
         summary: () => services.summary,
         bookings: () => services.bookings,
+        lab: () => services.lab,
         matcher: assistantMatcher,
         labEnabled: assistantLabEnabled,
         chats: this.assistantChats,
