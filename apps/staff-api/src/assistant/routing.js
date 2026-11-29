@@ -1,3 +1,4 @@
+import { listSubjects } from "./lists.js";
 import { TOPIC_IDS } from "./topics.js";
 import { plain } from "./text.js";
 import { withoutDetails } from "./prefill.js";
@@ -84,6 +85,11 @@ export async function routeMessage(message, matcher) {
   if (command) return result("topic", command[0]);
   const operational = operationalCues.find(([, pattern]) => pattern.test(text));
   if (operational) return result("topic", operational[0]);
+  const subjects = listSubjects(text);
+  if (subjects)
+    return subjects.length === 1
+      ? result("list", subjects[0])
+      : result("list_clarify");
   if (!matcher) return result("unavailable");
   // Names and dates say who and when, not what is wanted.
   const ranked = await matcher.rank(withoutDetails(message));
