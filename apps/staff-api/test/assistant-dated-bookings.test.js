@@ -33,6 +33,8 @@ const assistant = ({ allowed = true, rows = [booked], hasMore = false } = {}) =>
 for (const text of [
   "List all patient bookings for 1 december",
   "Please display all appointments on December 1st",
+  "Show me who's booked on the 1st of December",
+  "Can you show bookings for December the 1st?",
   "Who is booked on Dec 1, 2026?",
   "Which patients have appointments on 01/12/2026?",
   "Show me the bookings for 2026-12-01",
@@ -41,6 +43,7 @@ for (const text of [
   "بدي شوف مواعيد المرضى يوم ١ كانون الأول",
   "اعرض الحجوزات بتاريخ ١ ديسمبر ٢٠٢٦",
   "مين عنده موعد بـ١ كانون الاول؟",
+  "مين محجوز يوم ١ كانون الاول؟",
 ]) {
   test(text, async () => {
     const { service, reads } = assistant();
