@@ -28,7 +28,8 @@ export async function createRescheduleBinding(
         ["date", "scopeId", "sourceSessionId", "startTime", "endTime"].some(
           (field) => selection[field] !== job.destination[field],
         ) ||
-        selection.professionalId !== job.original.professionalId
+        selection.professionalId !==
+          (job.destination.professionalId ?? job.original.professionalId)
       )
         throw Error("Move outcome is inconsistent");
       const endsAt = beirutEnd(selection.date, selection.endTime);

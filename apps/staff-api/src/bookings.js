@@ -555,9 +555,13 @@ export function createBookingService({
           reject("expired");
         const a = await loadBookingAuthority(db, session);
         const target = selected(a, destination, at);
+        const specialty = bookingSpecialty(old, a);
         if (
           target.scopeId !== old.scopeId ||
-          target.professionalId !== old.professionalId ||
+          target.professionalId !==
+            (destination.professionalId ?? old.professionalId) ||
+          (target.professionalId !== old.professionalId &&
+            (!specialty || target.specialty !== specialty)) ||
           target.id === old.datedSessionId ||
           target.startTime !== destination.startTime ||
           target.endTime !== destination.endTime
