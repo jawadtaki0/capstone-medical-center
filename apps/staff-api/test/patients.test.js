@@ -468,3 +468,191 @@ test("missing or exhausted numbering state never reuses a number or partially sa
     Number.MAX_SAFE_INTEGER,
   );
 });
+
+const reconciliation = {
+  acknowledged: true,
+  reason: "Compared names, dates of birth and original registration details",
+};
+async function pair(token) {
+  const first = (await save(token)).body.patient;
+  const second = (await save(token, person(), reconciliation)).body.patient;
+  return { first, second };
+}
+const comparison = ({ first, second }) => ({
+  keepId: first.id,
+  keepRevision: first.revision,
+  duplicateId: second.id,
+  duplicateRevision: second.revision,
+  confirmed: true,
+});
+
+test("registration reuses the reviewed patient without saving any draft fields", async () => {
+  const actor = await signInSynthetic(f, ["Receptionist"]);
+  const initial = (await save(actor.token)).body.patient;
+  const record = person({ phone: "+96176123456" });
+  const { reviewDigest } = (await post("check", actor.token, { record })).body;
+  const reused = await post("reuse", actor.token, {
+    record,
+    reviewDigest,
+    selectedId: initial.id,
+  });
+  assert.equal(reused.status, 200);
+  assert.deepEqual(reused.body.patient, initial);
+  assert.equal(await f.db.collection("patients").countDocuments(), 1);
+  assert.equal(await f.db.collection("patient_changes").countDocuments(), 1);
+});
+
+test("shared phone alone cannot be used to select or reconcile another patient", async () => {
+  const actor = await signInSynthetic(f, ["Admin"]);
+  const { patient: first } = (await save(actor.token)).body;
+  const record = person({ firstName: "Different", lastName: "Familymember" });
+  const { patient: second } = (await save(actor.token, record)).body;
+  const { reviewDigest } = (await post("check", actor.token, { record })).body;
+  const reuse = await post("reuse", actor.token, {
+    record,
+    reviewDigest,
+    selectedId: first.id,
+  });
+  assert.equal(reuse.status, 409);
+  assert.equal(
+    (await post("reconcile", actor.token, comparison({ first, second })))
+      .status,
+    409,
+  );
+});
+
+test("saved-patient reconciliation requires Admin and explicit confirmation", async () => {
+  const admin = await signInSynthetic(f, ["Admin"]);
+  const reception = await signInSynthetic(f, ["Receptionist"]);
+  const selected = comparison(await pair(admin.token));
+  assert.equal(
+    (await post("reconcile", reception.token, selected)).status,
+    403,
+  );
+  assert.equal(
+    (await post("reconcile", admin.token, { ...selected, confirmed: false }))
+      .status,
+    400,
+  );
+  assert.equal(
+    await f.db
+      .collection("patient_changes")
+      .countDocuments({ action: "reconcile" }),
+    0,
+  );
+});
+
+test("a stale comparison and conflicting profiles leave both records untouched", async () => {
+  const admin = await signInSynthetic(f, ["Admin"]);
+  const saved = await pair(admin.token);
+  const staleComparison = comparison(saved);
+  const patients = f.db.collection("patients");
+  const account = randomUUID();
+  await patients.updateOne(
+    { _id: saved.first.id },
+    { $inc: { revision: 1 }, $set: { websiteAccountId: account } },
+  );
+  assert.equal(
+    (await post("reconcile", admin.token, staleComparison)).body.error.code,
+    "patient_stale",
+  );
+  await patients.updateOne(
+    { _id: saved.second.id },
+    { $set: { websiteAccountId: account } },
+  );
+  const blocked = await post("reconcile", admin.token, {
+    ...staleComparison,
+    keepRevision: staleComparison.keepRevision + 1,
+  });
+  assert.equal(blocked.body.error.code, "patient_website_conflict");
+  assert.equal(
+    await patients.countDocuments({ reconciledTo: { $exists: true } }),
+    0,
+  );
+});
+
+test("reconciliation keeps original identifiers, history, and the existing website report mapping", async () => {
+  const admin = await signInSynthetic(f, ["Admin"]);
+  const saved = await pair(admin.token);
+  const patients = f.db.collection("patients");
+  const profileId = randomUUID(),
+    accountId = randomUUID();
+  await patients.updateOne(
+    { _id: saved.first.id },
+    {
+      $set: {
+        websiteAccountId: accountId,
+        verifiedWebsiteProfileId: profileId,
+      },
+    },
+  );
+  const booking = {
+    _id: randomUUID(),
+    patientId: saved.second.id,
+    status: "confirmed",
+    datedSessionId: randomUUID(),
+  };
+  const localOrder = {
+    _id: randomUUID(),
+    patientId: saved.second.id,
+    status: "Released",
+  };
+  const report = {
+    _id: randomUUID(),
+    patientId: saved.first.id,
+    status: "Released",
+    reportVersions: [
+      {
+        id: randomUUID(),
+        status: "Released",
+        websitePublication: { accountId, profileId },
+      },
+    ],
+  };
+  await f.db.collection("bookings").insertOne(booking);
+  await f.db.collection("lab_orders").insertMany([localOrder, report]);
+  const selected = comparison(saved);
+  const result = await post("reconcile", admin.token, selected);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.patient.id, saved.first.id);
+  assert.equal(
+    (await patients.findOne({ _id: saved.second.id })).patientNumber,
+    saved.second.patientNumber,
+  );
+  assert.equal(
+    (await patients.findOne({ _id: saved.second.id })).reconciledTo,
+    saved.first.id,
+  );
+  assert.deepEqual(
+    await f.db.collection("bookings").findOne({ _id: booking._id }),
+    booking,
+  );
+  for (const order of [localOrder, report])
+    assert.deepEqual(
+      await f.db.collection("lab_orders").findOne({ _id: order._id }),
+      order,
+    );
+  assert.equal(
+    (await patients.findOne({ _id: saved.first.id })).verifiedWebsiteProfileId,
+    profileId,
+  );
+  const audit = await f.db
+    .collection("patient_changes")
+    .findOne({ action: "reconcile" });
+  assert.equal(audit.actorId, admin.id);
+  assert.equal(audit.patientId, saved.first.id);
+  assert.equal(audit.duplicateId, saved.second.id);
+  assert.equal(
+    await f.db
+      .collection("patient_changes")
+      .countDocuments({ action: "create" }),
+    2,
+  );
+  assert.equal((await post("reconcile", admin.token, selected)).status, 409);
+  assert.equal(
+    await f.db
+      .collection("patient_changes")
+      .countDocuments({ action: "reconcile" }),
+    1,
+  );
+});
