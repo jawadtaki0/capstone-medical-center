@@ -278,6 +278,8 @@ export function createPublicIntake({
               date: appointment.date,
               startTime: appointment.startTime,
               endTime: appointment.endTime,
+              professional: appointment.selection?.professionalName,
+              specialty: appointment.selection?.specialty,
             },
           }
         : {}),
@@ -287,8 +289,66 @@ export function createPublicIntake({
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         value,
       );
+    const eligibleForMove = (row) => {
+      const now = +clock();
+      const starts = +beirutEnd(row.selection.date, row.selection.startTime);
+      return (
+        row.status === "confirmed" &&
+        starts > now &&
+        starts - now >= cancellationCutoffMinutes * 60_000
+      );
+    };
+    const sameService = (row, slot) =>
+      slot.scopeId === row.selection.scopeId &&
+      (slot.professionalId === row.selection.professionalId ||
+        (Boolean(row.selection.specialty) &&
+          slot.specialty === row.selection.specialty));
+    const alternative = (row, slot, now) =>
+      sameService(row, slot) &&
+      +beirutEnd(slot.date, slot.startTime) > now &&
+      (slot.date !== row.selection.date ||
+        slot.sourceSessionId !== row.selection.sourceSessionId);
+    const option = ({ date, sourceSessionId, startTime, endTime }) => ({
+      date,
+      sourceSessionId,
+      startTime,
+      endTime,
+    });
+    if (input.action === "upcoming") {
+      exact(
+        input,
+        ["action", "fromDate", "after", "professionalId"],
+        ["action", "fromDate"],
+      );
+      const row = await access();
+      if (!upcomingReader || !eligibleForMove(row))
+        throw requestFail(
+          "reschedule_unavailable",
+          "Session discovery is temporarily unavailable.",
+          503,
+        );
+      const { sessions, fromDate, throughDate, nextDate, nextAfter } =
+        await upcomingReader({
+          professionalId:
+            input.professionalId === undefined
+              ? row.selection.professionalId
+              : text(input.professionalId, 160),
+          fromDate: input.fromDate,
+          ...(input.after === undefined ? {} : { after: input.after }),
+        });
+      const now = +clock();
+      return {
+        sessions: sessions
+          .filter((slot) => alternative(row, slot, now))
+          .map(option),
+        fromDate,
+        throughDate,
+        nextDate,
+        nextAfter,
+      };
+    }
     if (input.action === "read") {
-      exact(input, ["action", "date", "id"], ["action"]);
+      exact(input, ["action", "date", "id", "professionalId"], ["action"]);
       if (input.id !== undefined && !validId(input.id))
         throw requestFail(
           "reschedule_input",
@@ -299,33 +359,44 @@ export function createPublicIntake({
       await rescheduleQueue.expireQueued();
       const last = await rescheduleQueue.get(row._id, input.id);
       const original = bookingDto(row);
-      const starts = +beirutEnd(row.selection.date, row.selection.startTime);
-      const eligible =
-        row.status === "confirmed" &&
-        starts > +clock() &&
-        starts - +clock() >= cancellationCutoffMinutes * 60_000;
+      const eligible = eligibleForMove(row);
       const date = input.date === undefined ? null : calendarDate(input.date);
+      const professionalId =
+        input.professionalId === undefined
+          ? row.selection.professionalId
+          : text(input.professionalId, 160);
+      const now = +clock();
       const options =
         eligible && date
           ? (await sessionReader(date))
               .filter(
-                (s) =>
-                  s.professionalId === row.selection.professionalId &&
-                  s.scopeId === row.selection.scopeId &&
-                  +beirutEnd(s.date, s.startTime) > +clock() &&
-                  (s.date !== row.selection.date ||
-                    s.sourceSessionId !== row.selection.sourceSessionId),
+                (slot) =>
+                  slot.professionalId === professionalId &&
+                  alternative(row, slot, now),
               )
-              .map(({ date, sourceSessionId, startTime, endTime }) => ({
-                date,
-                sourceSessionId,
-                startTime,
-                endTime,
-              }))
+              .map(option)
           : [];
       const staff = (await rescheduleDispatcher.status()).staff;
       return {
         original,
+        bookedProfessionalId: row.selection.professionalId,
+        ...(eligible && !date && !input.id
+          ? {
+              professionals: (
+                await professionalReader(
+                  new Intl.DateTimeFormat("en-CA", {
+                    timeZone: "Asia/Beirut",
+                    dateStyle: "short",
+                  }).format(clock()),
+                )
+              ).filter(
+                (doctor) =>
+                  doctor.id === row.selection.professionalId ||
+                  (Boolean(row.selection.specialty) &&
+                    doctor.specialty === row.selection.specialty),
+              ),
+            }
+          : {}),
         eligible,
         staff,
         options,
@@ -342,6 +413,7 @@ export function createPublicIntake({
         "sourceSessionId",
         "startTime",
         "endTime",
+        "professionalId",
       ],
       [
         "action",
@@ -368,6 +440,9 @@ export function createPublicIntake({
     const bookingId = checked._id;
     const matches = (prior) =>
       prior &&
+      (input.professionalId === undefined ||
+        (prior.destination.professionalId ?? prior.original.professionalId) ===
+          input.professionalId) &&
       ["date", "sourceSessionId", "startTime", "endTime"].every(
         (k) => prior.destination[k] === input[k],
       );
@@ -381,11 +456,15 @@ export function createPublicIntake({
         );
       return visible(prior);
     }
+    const professionalId =
+      input.professionalId === undefined
+        ? checked.selection.professionalId
+        : text(input.professionalId, 160);
     const slot = (await sessionReader(date)).find(
       (s) =>
         s.sourceSessionId === input.sourceSessionId &&
-        s.professionalId === checked.selection.professionalId &&
-        s.scopeId === checked.selection.scopeId &&
+        s.professionalId === professionalId &&
+        sameService(checked, s) &&
         s.startTime === input.startTime &&
         s.endTime === input.endTime,
     );
@@ -445,6 +524,7 @@ export function createPublicIntake({
             original: {
               bookingNumber: row.bookingReference,
               professionalId: original.professionalId,
+              professional: original.professionalName,
               date: original.date,
               startTime: original.startTime,
               endTime: original.endTime,
@@ -452,6 +532,8 @@ export function createPublicIntake({
             destination: {
               date,
               scopeId: slot.scopeId,
+              professionalId: slot.professionalId,
+              professional: slot.professionalName,
               sourceSessionId: slot.sourceSessionId,
               startTime: slot.startTime,
               endTime: slot.endTime,

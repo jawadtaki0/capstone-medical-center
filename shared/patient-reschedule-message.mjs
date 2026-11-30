@@ -23,8 +23,8 @@ export function patientRescheduleMessage(
           .join("\n"),
       };
     }
-    const time = ({ date, startTime, endTime }) =>
-      `${date} · ${startTime}–${endTime}`;
+    const time = ({ date, startTime, endTime, professional }) =>
+      `${professional ? `${professional} · ` : ""}${date} · ${startTime}–${endTime}`;
     const subject =
       status === "committed"
         ? ar
