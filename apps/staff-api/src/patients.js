@@ -27,12 +27,15 @@ const stale = () =>
     409,
   );
 const projection = Object.fromEntries(
-  ["_id", "patientNumber", "revision", ...PATIENT_FIELDS].map((k) => [k, 1]),
+  ["_id", "patientNumber", "revision", "reconciledTo", ...PATIENT_FIELDS].map(
+    (k) => [k, 1],
+  ),
 );
 const dto = (p) => ({
   id: p._id,
   patientNumber: p.patientNumber,
   revision: p.revision,
+  ...(p.reconciledTo ? { reconciledTo: p.reconciledTo } : {}),
   ...Object.fromEntries(PATIENT_FIELDS.map((k) => [k, p[k]])),
 });
 function fields(value, allowed) {
@@ -65,6 +68,10 @@ export async function ensurePatientIndexes(db) {
     await patients.createIndex({ [`keys.${field}`]: 1, patientNumber: 1 });
   await patients.createIndex({ dateOfBirth: 1, patientNumber: 1 });
   await patients.createIndex({ phone: 1, patientNumber: 1 });
+  await patients.createIndex(
+    { reconciledTo: 1, patientNumber: 1 },
+    { sparse: true },
+  );
   await patients.createIndex({ firstSignatures: 1, dateOfBirth: 1 });
   await patients.createIndex({ firstSignatures: 1, "keys.motherFirstName": 1 });
   await db
@@ -114,7 +121,7 @@ export function createPatientService({
     const p = await patients.findOne({ _id: input.patientId }, { session });
     if (!p)
       throw new StaffError("patient_missing", "Patient record not found.", 404);
-    if (p.revision !== input.expectedRevision) throw stale();
+    if (p.revision !== input.expectedRevision || p.reconciledTo) throw stale();
     return p;
   }
   async function review(record, target, revision, session) {
@@ -126,6 +133,7 @@ export function createPatientService({
       .find(
         {
           ...(target ? { _id: { $ne: target._id } } : {}),
+          reconciledTo: { $exists: false },
           firstSignatures: { $in: patientNameSignatures(record.firstName) },
           lastSignatures: { $in: patientNameSignatures(record.lastName) },
           $or: [
@@ -377,6 +385,171 @@ export function createPatientService({
           current = await state.findOne({ _id: "registry" }, { session });
         return review(record, target, current?.revision ?? 0, session);
       }),
+    reuse: (token, input) =>
+      transaction(async (session) => {
+        const at = now(),
+          auth = await actor(session, token, at);
+        if (auth.failure) return auth;
+        fields(input, ["record", "reviewDigest", "selectedId"]);
+        const selectedId = id(input.selectedId);
+        const record = recordFrom(input.record, at);
+        const current = await state.findOne({ _id: "registry" }, { session });
+        const checked = await review(
+          record,
+          null,
+          current?.revision ?? 0,
+          session,
+        );
+        const candidate = checked.candidates.find((p) => p.id === selectedId);
+        if (!candidate || checked.reviewDigest !== input.reviewDigest)
+          throw stale();
+        return { patient: dto({ ...candidate, _id: candidate.id }) };
+      }),
+    reconcile: (token, input) =>
+      transaction(async (session) => {
+        const at = now();
+        await guard(session);
+        const auth = await actor(session, token, at);
+        if (auth.failure) return auth;
+        if (!auth.account.roles.includes("Admin"))
+          throw new StaffError(
+            "forbidden",
+            "Only an Admin can reconcile patient records.",
+            403,
+          );
+        fields(input, [
+          "keepId",
+          "keepRevision",
+          "duplicateId",
+          "duplicateRevision",
+          "confirmed",
+        ]);
+        if (
+          input.confirmed !== true ||
+          id(input.keepId) === id(input.duplicateId)
+        )
+          throw bad();
+        const keep = await existing(
+          { patientId: input.keepId, expectedRevision: input.keepRevision },
+          session,
+        );
+        const duplicate = await existing(
+          {
+            patientId: input.duplicateId,
+            expectedRevision: input.duplicateRevision,
+          },
+          session,
+        );
+        if (classifyPatientDuplicate(keep, duplicate) !== "strong")
+          throw new StaffError(
+            "patient_identity_unconfirmed",
+            "These records do not have a strong name and date-of-birth match. A shared phone does not establish identity.",
+            409,
+          );
+        if (duplicate.websiteAccountId || duplicate.verifiedWebsiteProfileId)
+          throw new StaffError(
+            "patient_website_conflict",
+            "The duplicate has a website profile. Keep the website-linked record if only one is linked. Two linked records require separate review.",
+            409,
+          );
+        if (
+          await patients.findOne({ reconciledTo: duplicate._id }, { session })
+        )
+          throw new StaffError(
+            "patient_history_conflict",
+            "The duplicate already keeps another record's history. Review those records together first.",
+            409,
+          );
+        if (
+          await db.collection("lab_orders").findOne(
+            {
+              patientId: duplicate._id,
+              "reportVersions.websitePublication": { $exists: true },
+            },
+            { session, projection: { _id: 1 } },
+          )
+        )
+          throw new StaffError(
+            "patient_history_conflict",
+            "The duplicate has website report history. Portal access cannot be safely changed here.",
+            409,
+          );
+        if (
+          await db.collection("website_request_inbox").findOne(
+            {
+              linkedPatientId: duplicate._id,
+              status: "awaiting",
+            },
+            { session, projection: { _id: 1 } },
+          )
+        )
+          throw new StaffError(
+            "patient_history_conflict",
+            "Resolve the duplicate's pending website booking request before reconciling it.",
+            409,
+          );
+        // Preserve original references and website entitlements. The duplicate
+        // remains readable by its exact patient number.
+        const auditId = randomUUID();
+        const saved = await patients.updateOne(
+          {
+            _id: duplicate._id,
+            revision: duplicate.revision,
+            reconciledTo: { $exists: false },
+          },
+          {
+            $set: {
+              reconciledTo: keep._id,
+              reconciledAt: at,
+              reconciledBy: auth.account._id,
+            },
+            $inc: { revision: 1 },
+          },
+          { session },
+        );
+        if (saved.modifiedCount !== 1) throw stale();
+        const kept = await patients.updateOne(
+          {
+            _id: keep._id,
+            revision: keep.revision,
+            reconciledTo: { $exists: false },
+          },
+          { $inc: { revision: 1 } },
+          { session },
+        );
+        if (kept.modifiedCount !== 1) throw stale();
+        await state.updateOne(
+          { _id: "registry" },
+          { $inc: { revision: 1 } },
+          { session },
+        );
+        await db.collection("patient_changes").insertOne(
+          {
+            _id: auditId,
+            action: "reconcile",
+            patientId: keep._id,
+            duplicateId: duplicate._id,
+            actorId: auth.account._id,
+            occurredAt: at,
+            revision: keep.revision + 1,
+            duplicateRevision: duplicate.revision + 1,
+          },
+          { session },
+        );
+        await db.collection("security_events").insertOne(
+          {
+            _id: randomUUID(),
+            actorId: auth.account._id,
+            targetId: keep._id,
+            action: "patient_reconcile",
+            occurredAt: at,
+            outcome: "success",
+            auditId,
+          },
+          { session },
+        );
+        return { patient: dto({ ...keep, revision: keep.revision + 1 }) };
+      }),
     read: (token, input) =>
       transaction(async (session) => {
         const auth = await actor(session, token, now());
@@ -392,7 +565,26 @@ export function createPatientService({
             "Patient record not found.",
             404,
           );
-        return { patient: dto(p) };
+        const historical = p.reconciledTo
+          ? []
+          : await patients
+              .find(
+                { reconciledTo: p._id },
+                { session, projection: { _id: 1, patientNumber: 1 } },
+              )
+              .sort({ patientNumber: 1 })
+              .toArray();
+        return {
+          patient: dto(p),
+          ...(historical.length
+            ? {
+                historical: historical.map(({ _id, patientNumber }) => ({
+                  id: _id,
+                  patientNumber,
+                })),
+              }
+            : {}),
+        };
       }),
     search: (token, input) =>
       transaction(async (session) => {
@@ -481,6 +673,7 @@ export function createPatientService({
           if (query.patientNumber) throw bad();
           query.patientNumber = { $gt: input.cursor };
         }
+        if (!input.patientNumber) query.reconciledTo = { $exists: false };
         const found = await patients
           .find(query, { session, projection })
           .sort({ patientNumber: 1 })

@@ -1298,6 +1298,11 @@ export function createWebsiteRequestService({
             patientId: input.patientId,
           })
         ).patient;
+        if (p.reconciledTo)
+          throw fail(
+            "request_stale",
+            "Select the patient record kept after reconciliation.",
+          );
         if (p.revision !== input.patientRevision)
           throw fail("request_stale", "The patient changed. Review again.");
         const discrepancies = patientDiscrepancies(r, p);
