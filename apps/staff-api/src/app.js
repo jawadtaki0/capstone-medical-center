@@ -317,7 +317,15 @@ export function createApp({
       ),
     );
   // Fixed, permission-checked staff operations; no generic collection browser.
-  for (const action of ["search", "read", "check", "create", "update"]) {
+  for (const action of [
+    "search",
+    "read",
+    "check",
+    "create",
+    "update",
+    "reuse",
+    "reconcile",
+  ]) {
     app.post(
       `/patients/${action}`,
       route((service, request) =>

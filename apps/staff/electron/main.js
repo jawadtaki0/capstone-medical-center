@@ -237,6 +237,14 @@ function validatePayload(name, payload) {
     ],
     readPatient: ["patientId"],
     checkPatientDuplicates: ["record", "patientId", "expectedRevision"],
+    reusePatient: ["record", "reviewDigest", "selectedId"],
+    reconcilePatients: [
+      "keepId",
+      "keepRevision",
+      "duplicateId",
+      "duplicateRevision",
+      "confirmed",
+    ],
     createPatient: ["record", "reviewDigest", "duplicateOverride"],
     updatePatient: [
       "patientId",

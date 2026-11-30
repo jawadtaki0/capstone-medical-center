@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { beirutToday, dateObject } from "../lib/scheduleDate.js";
+import { DateField } from "../request-preview/FormControls.jsx";
 import { accountRequest } from "../patient-account-client.js";
 
 const waiting = new Set(["queued", "in_flight"]);
+const futureDate = (date, today) => date >= today;
 
 export default function RescheduleBooking({
   reference,
@@ -13,12 +16,23 @@ export default function RescheduleBooking({
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [choice, setChoice] = useState(null);
-  const [date, setDate] = useState("");
+  const [draft, setDraft] = useState("");
+  const [readDate, setReadDate] = useState(null);
+  const [retry, setRetry] = useState(0);
   const [id, setId] = useState(null);
   const [checkedId, setCheckedId] = useState(null);
   const [reviewAgain, setReviewAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const parsed = dateObject(draft);
+  const date =
+    /^\d{4}-\d{2}-\d{2}$/.test(draft) &&
+    Number.isFinite(+parsed) &&
+    parsed.toISOString().slice(0, 10) === draft &&
+    futureDate(draft, beirutToday())
+      ? draft
+      : "";
+  const slotsReady = Boolean(date && readDate === date && !error);
   const t = (en, arabic) => (ar ? arabic : en);
   const send = (input, signal) =>
     accountRequest(
@@ -53,6 +67,7 @@ export default function RescheduleBooking({
         (value) => {
           if (!abort.signal.aborted) {
             setData(value);
+            setReadDate(date);
             setCheckedId(id);
             setError(false);
           }
@@ -68,7 +83,17 @@ export default function RescheduleBooking({
       abort.abort();
       clearInterval(timer);
     };
-  }, [open, date, id, pending, result?.status, proof, reference, profileId]);
+  }, [
+    open,
+    date,
+    id,
+    pending,
+    result?.status,
+    proof,
+    reference,
+    profileId,
+    retry,
+  ]);
 
   async function confirm() {
     const key = id ?? crypto.randomUUID();
@@ -97,22 +122,47 @@ export default function RescheduleBooking({
   );
   const original = data?.original;
   return (
-    <section lang={ar ? "ar" : "en"} dir={ar ? "rtl" : "ltr"}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <section
+      className="request-reschedule"
+      lang={ar ? "ar" : "en"}
+      dir={ar ? "rtl" : "ltr"}
+    >
+      <button
+        className="request-secondary"
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) setReadDate(null);
+          setOpen(!open);
+        }}
+      >
         {t("Reschedule booking", "تغيير وقت الموعد")}
       </button>
       {open && (
-        <>
+        <div className="request-alert request-fields request-reschedule-panel">
           {!data && !error && (
             <p role="status">{t("Loading booking…", "جارٍ تحميل الموعد…")}</p>
           )}
           {error && (
-            <p role="alert">
-              {t(
-                "The change could not be verified. Check its status or contact Reception.",
-                "تعذّر التحقق من التغيير. تحقّق من حالته أو تواصل مع الاستقبال.",
-              )}
-            </p>
+            <div role="alert">
+              <p>
+                {t(
+                  "The change could not be verified. Check its status or contact Reception.",
+                  "تعذّر التحقق من التغيير. تحقّق من حالته أو تواصل مع الاستقبال.",
+                )}
+              </p>
+              <button
+                type="button"
+                className="request-secondary"
+                onClick={() => {
+                  setError(false);
+                  setReadDate(null);
+                  setRetry((attempt) => attempt + 1);
+                }}
+              >
+                {t("Check again", "تحقّق مجددًا")}
+              </button>
+            </div>
           )}
           {original && (
             <p>
@@ -177,7 +227,7 @@ export default function RescheduleBooking({
                 onClick={() => {
                   setId(null);
                   setCheckedId(null);
-                  setDate("");
+                  setDraft("");
                   setChoice(null);
                   setReviewAgain(true);
                 }}
@@ -195,43 +245,86 @@ export default function RescheduleBooking({
           )}
           {data?.eligible && !pending && result?.status !== "committed" && (
             <>
-              <label>
-                {t("New appointment date", "تاريخ الموعد الجديد")}{" "}
-                <input
-                  type="date"
-                  value={date}
-                  disabled={busy || Boolean(id && !result)}
-                  onChange={(event) => {
-                    setDate(event.target.value);
+              <fieldset
+                disabled={busy || Boolean(id && !result)}
+                className="request-fields"
+              >
+                <legend className="visually-hidden">
+                  {t("Choose a new time", "اختر وقتًا جديدًا")}
+                </legend>
+                <DateField
+                  label={t("New appointment date", "تاريخ الموعد الجديد")}
+                  value={draft}
+                  dateAllowed={futureDate}
+                  language={ar ? "ar" : "en"}
+                  onChange={(value) => {
+                    if (value === draft) return;
+                    setDraft(value);
                     setChoice(null);
-                    setId(null);
+                    setReadDate(null);
+                    setError(false);
                   }}
-                />
-              </label>
-              {data.options.map((slot) => (
-                <button
-                  type="button"
-                  key={slot.sourceSessionId}
-                  disabled={busy || Boolean(id && !result)}
-                  aria-pressed={
-                    choice?.sourceSessionId === slot.sourceSessionId
+                  error={
+                    draft.length === 10 && !date
+                      ? t(
+                          "Choose a valid date from today onward.",
+                          "اختر تاريخًا صالحًا من اليوم فصاعدًا.",
+                        )
+                      : undefined
                   }
-                  onClick={() => {
-                    setChoice(slot);
-                    setId(null);
-                  }}
-                >
-                  {format(slot)}
-                </button>
-              ))}
+                />
+                {date && !slotsReady && !error && (
+                  <p role="status">
+                    {t(
+                      "Loading times for this doctor…",
+                      "جارٍ تحميل أوقات هذا الطبيب…",
+                    )}
+                  </p>
+                )}
+                {slotsReady && !data.options.length && (
+                  <p role="status">
+                    {t(
+                      "No alternative times for this doctor on this date. Choose another date.",
+                      "لا توجد أوقات بديلة لهذا الطبيب في هذا التاريخ. اختر تاريخًا آخر.",
+                    )}
+                  </p>
+                )}
+                {slotsReady && data.options.length > 0 && (
+                  <div className="request-session-options">
+                    {data.options.map((slot) => (
+                      <button
+                        type="button"
+                        key={slot.sourceSessionId}
+                        className={`request-session-option ${choice?.sourceSessionId === slot.sourceSessionId ? "is-selected" : ""}`}
+                        aria-pressed={
+                          choice?.sourceSessionId === slot.sourceSessionId
+                        }
+                        onClick={() => {
+                          setChoice(slot);
+                          setId(null);
+                        }}
+                      >
+                        <span>
+                          <strong>{format(slot)}</strong>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </fieldset>
               {choice && (
                 <p>
                   {t("Proposed appointment", "الموعد المقترح")} ·{" "}
                   {format(choice)} · {t("Beirut time", "بتوقيت بيروت")}
                 </p>
               )}
-              {choice && (!id || checkedId === id) && !result && (
-                <button type="button" disabled={busy} onClick={confirm}>
+              {choice && slotsReady && (!id || checkedId === id) && !result && (
+                <button
+                  className="button button-primary"
+                  type="button"
+                  disabled={busy}
+                  onClick={confirm}
+                >
                   {t("Confirm reschedule request", "تأكيد طلب تغيير الموعد")}
                 </button>
               )}
@@ -246,7 +339,7 @@ export default function RescheduleBooking({
                 {t("Contact Reception", "تواصل مع الاستقبال")}
               </a>
             )}
-        </>
+        </div>
       )}
     </section>
   );

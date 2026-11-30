@@ -569,6 +569,8 @@ export function createBroker({
     searchPatients: (payload) => call("/patients/search", payload, true),
     readPatient: (payload) => call("/patients/read", payload, true),
     checkPatientDuplicates: (payload) => call("/patients/check", payload, true),
+    reusePatient: (payload) => call("/patients/reuse", payload, true),
+    reconcilePatients: (payload) => call("/patients/reconcile", payload, true),
     createPatient: (payload) => call("/patients/create", payload, true),
     updatePatient: (payload) => call("/patients/update", payload, true),
     operationalState: () => call("/operations", undefined, true),

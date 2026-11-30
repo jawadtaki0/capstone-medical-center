@@ -33,6 +33,8 @@ const names = [
   "searchPatients",
   "readPatient",
   "checkPatientDuplicates",
+  "reusePatient",
+  "reconcilePatients",
   "createPatient",
   "updatePatient",
   "operationalState",

@@ -829,13 +829,9 @@ export default function LabPanel({ api, roles, onError, initialRecordId }) {
           onClose={() => setEditor(false)}
           onError={onError}
           onSaved={usePatient}
+          onReuse={usePatient}
           duplicateCheckLabel="Check for existing patient"
           registrationLabel="Save patient and return to order"
-          onOpen={(patientId) =>
-            run(async () =>
-              usePatient((await api.readPatient({ patientId })).patient),
-            )
-          }
         />
       )}
     </section>

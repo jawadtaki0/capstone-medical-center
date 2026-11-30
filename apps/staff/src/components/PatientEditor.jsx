@@ -18,6 +18,8 @@ export default function PatientEditor({
   onSaved,
   onOpen,
   onSelect,
+  onReuse,
+  onReconciled,
   selectionLabel,
   onError,
   registrationLabel = "Register patient",
@@ -37,6 +39,10 @@ export default function PatientEditor({
     [review, setReview] = useState(null),
     [ack, setAck] = useState(false),
     [samePerson, setSamePerson] = useState(false),
+    [reuse, setReuse] = useState(null),
+    [inspect, setInspect] = useState(null),
+    [compare, setCompare] = useState(null),
+    [keepId, setKeepId] = useState(""),
     [reason, setReason] = useState(""),
     [discard, setDiscard] = useState(false);
   const initial = useRef(JSON.stringify(record)),
@@ -56,6 +62,10 @@ export default function PatientEditor({
     setReview(null);
     setAck(false);
     setSamePerson(false);
+    setReuse(null);
+    setInspect(null);
+    setCompare(null);
+    setKeepId("");
     setReason("");
     setErrors({});
     setError("");
@@ -68,9 +78,58 @@ export default function PatientEditor({
     }
     onClose();
   }
+  async function confirmMatch() {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      if (reuse) {
+        const { record: checked } = patientInput(record, patientToday());
+        const result = await api.reusePatient({
+          record: checked,
+          reviewDigest: review.reviewDigest,
+          selectedId: reuse.id,
+        });
+        if (live.current) onReuse(result.patient);
+      } else {
+        const [keep, duplicate] =
+          keepId === patient.id ? [patient, compare] : [compare, patient];
+        const result = await api.reconcilePatients({
+          keepId: keep.id,
+          keepRevision: keep.revision,
+          duplicateId: duplicate.id,
+          duplicateRevision: duplicate.revision,
+          confirmed: true,
+        });
+        if (live.current) onReconciled(result.patient);
+      }
+    } catch (value) {
+      if (live.current) {
+        setError(value.message || "The comparison could not be confirmed.");
+        if (value.code === "patient_stale") {
+          setReuse(null);
+          setCompare(null);
+          setReview(null);
+        }
+        if (isAccessError(value)) onError?.(value);
+      }
+    } finally {
+      pending.current = false;
+      if (live.current) setBusy(false);
+    }
+  }
   async function submit(event) {
     event.preventDefault();
-    if (pending.current || samePerson) return;
+    if (
+      pending.current ||
+      samePerson ||
+      reuse ||
+      inspect ||
+      compare ||
+      patient.reconciledTo
+    )
+      return;
     const checked = patientInput(record, patientToday());
     setErrors(checked.errors);
     if (Object.keys(checked.errors).length) {
@@ -196,6 +255,41 @@ export default function PatientEditor({
           : "A unique patient number is assigned only when the record is saved."}{" "}
         No patient portal account is created.
       </p>
+      {patient.reconciledTo && (
+        <p role="status">
+          This is a reconciled historical record. Use the kept record for new
+          work.{" "}
+          {onOpen && (
+            <button
+              type="button"
+              className="staff-button staff-button-secondary"
+              onClick={() => onOpen(patient.reconciledTo)}
+            >
+              Open kept record
+            </button>
+          )}
+        </p>
+      )}
+      {onOpen && patient.historical?.length > 0 && (
+        <section aria-label="Reconciled patient records">
+          <p>
+            Earlier bookings and Lab history can retain these patient numbers.
+          </p>
+          <ul>
+            {patient.historical.map((entry) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  className="staff-button staff-button-secondary"
+                  onClick={() => onOpen(entry.id)}
+                >
+                  Open historical record {entry.patientNumber}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <form className="staff-form" onSubmit={submit} noValidate>
         <div className="staff-form-grid">
           {PATIENT_FIELDS.slice(0, 4).map(renderField)}
@@ -258,99 +352,206 @@ export default function PatientEditor({
                     distinct patient.
                   </p>
                 )}
-                <ul className="patient-candidates">
-                  {review.candidates.map((p) => (
-                    <li key={p.id}>
-                      <h4>
-                        {p.classification === "strong"
-                          ? "Strong warning"
-                          : "Possible match"}{" "}
-                        · {p.patientNumber}
-                      </h4>
-                      <dl className="patient-summary">
-                        {[
-                          "firstName",
-                          "fatherName",
-                          "lastName",
-                          "motherFirstName",
-                          "dateOfBirth",
-                          "phone",
-                        ].map((k) => (
-                          <div key={k}>
-                            <dt>{PATIENT_LABELS[k]}</dt>
-                            <dd>{p[k]}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                      {p.dateDiscrepancy && (
-                        <p className="patient-date-warning">
-                          Date discrepancy: entered {p.dateDiscrepancy.entered};
-                          existing {p.dateDiscrepancy.existing}.
-                        </p>
-                      )}
-                      <p className="staff-help">
-                        {p.phoneMatch
-                          ? "Phone also matches; families may share a phone."
-                          : "Phone is different; this does not rule out a duplicate."}
-                      </p>
-                      <button
-                        type="button"
-                        className="staff-button staff-button-secondary"
-                        disabled={busy}
-                        onClick={() => onOpen(p.id)}
-                      >
-                        Open existing record
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="staff-button staff-button-secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    setSamePerson(!samePerson);
-                    setAck(false);
-                    setReason("");
-                    setError("");
-                  }}
-                >
-                  {samePerson
-                    ? "Return to comparison"
-                    : "These may be the same person"}
-                </button>
-                {samePerson ? (
-                  <p role="status">
-                    {
-                      "Leave both records as they are. Ask an Admin for authorized registry review and share the patient numbers through your internal Staff channel. Use Open existing record to inspect a candidate."
+                {reuse || inspect ? (
+                  <section
+                    aria-label={
+                      reuse
+                        ? "Confirm existing patient"
+                        : "Existing record details"
                     }
-                  </p>
+                  >
+                    <h4>{(reuse || inspect).patientNumber}</h4>
+                    <PatientComparison record={reuse || inspect} />
+                    {reuse && (
+                      <>
+                        <p>
+                          Use this record and discard the unsaved registration
+                          details?
+                        </p>
+                        <button
+                          type="button"
+                          className="staff-button staff-button-primary"
+                          disabled={busy}
+                          onClick={() => void confirmMatch()}
+                        >
+                          Confirm use existing patient
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="staff-button staff-button-secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setReuse(null);
+                        setInspect(null);
+                      }}
+                    >
+                      Back to comparison
+                    </button>
+                  </section>
+                ) : compare ? (
+                  <fieldset disabled={busy}>
+                    <legend>Choose the patient record to keep</legend>
+                    <div className="staff-form-grid">
+                      {[patient, compare].map((candidate) => (
+                        <div key={candidate.id}>
+                          <label className="patient-ack">
+                            <input
+                              type="radio"
+                              name={`${id}-keep`}
+                              checked={keepId === candidate.id}
+                              onChange={() => setKeepId(candidate.id)}
+                            />
+                            Keep {candidate.patientNumber}
+                          </label>
+                          <PatientComparison record={candidate} />
+                        </div>
+                      ))}
+                    </div>
+                    <p>
+                      Prior bookings, Lab reports and audit history retain their
+                      original patient numbers.
+                    </p>
+                    <button
+                      type="button"
+                      className="staff-button staff-button-primary"
+                      disabled={!keepId}
+                      onClick={() => void confirmMatch()}
+                    >
+                      Confirm reconciliation
+                    </button>
+                    <button
+                      type="button"
+                      className="staff-button staff-button-secondary"
+                      onClick={() => {
+                        setCompare(null);
+                        setKeepId("");
+                      }}
+                    >
+                      Back to comparison
+                    </button>
+                  </fieldset>
                 ) : (
                   <>
-                    <label className="patient-ack">
-                      <input
-                        type="checkbox"
-                        checked={ack}
-                        disabled={busy}
-                        onChange={(e) => setAck(e.target.checked)}
-                      />
-                      {
-                        "I compared the possible matches and confirm this is a distinct patient."
-                      }
-                    </label>
-                    <div className="staff-field">
-                      <label htmlFor={`${id}-reason`}>
-                        Reason for continuing with this patient record
-                      </label>
-                      <textarea
-                        id={`${id}-reason`}
-                        rows={3}
-                        maxLength={500}
-                        value={reason}
-                        disabled={busy}
-                        onChange={(e) => setReason(e.target.value)}
-                      />
-                    </div>
+                    <ul className="patient-candidates">
+                      {review.candidates.map((p) => (
+                        <li key={p.id}>
+                          <h4>
+                            {p.classification === "strong"
+                              ? "Strong warning"
+                              : "Possible match"}{" "}
+                            · {p.patientNumber}
+                          </h4>
+                          <dl className="patient-summary">
+                            {[
+                              "firstName",
+                              "fatherName",
+                              "lastName",
+                              "motherFirstName",
+                              "dateOfBirth",
+                              "phone",
+                            ].map((k) => (
+                              <div key={k}>
+                                <dt>{PATIENT_LABELS[k]}</dt>
+                                <dd>{p[k]}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                          {p.dateDiscrepancy && (
+                            <p className="patient-date-warning">
+                              Date discrepancy: entered{" "}
+                              {p.dateDiscrepancy.entered}; existing{" "}
+                              {p.dateDiscrepancy.existing}.
+                            </p>
+                          )}
+                          <p className="staff-help">
+                            {p.phoneMatch
+                              ? "Phone also matches; families may share a phone."
+                              : "Phone is different; this does not rule out a duplicate."}
+                          </p>
+                          <button
+                            type="button"
+                            className="staff-button staff-button-secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              onOpen ? onOpen(p.id) : setInspect(p)
+                            }
+                          >
+                            Open existing record
+                          </button>
+                          {!patient.id && onReuse && (
+                            <button
+                              type="button"
+                              className="staff-button staff-button-secondary"
+                              disabled={busy}
+                              onClick={() => setReuse(p)}
+                            >
+                              Use existing patient
+                            </button>
+                          )}
+                          {onReconciled && patient.id && !dirty && (
+                            <button
+                              type="button"
+                              className="staff-button staff-button-secondary"
+                              disabled={busy}
+                              onClick={() => setCompare(p)}
+                            >
+                              Compare saved records
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      className="staff-button staff-button-secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        setSamePerson(!samePerson);
+                        setAck(false);
+                        setReason("");
+                        setError("");
+                      }}
+                    >
+                      {samePerson
+                        ? "Return to comparison"
+                        : "These may be the same person"}
+                    </button>
+                    {samePerson ? (
+                      <p role="status">
+                        {patient.id
+                          ? "Use Open existing record to inspect a candidate. An Admin can compare saved records for reconciliation."
+                          : "Compare identifying details and use the existing patient if the record matches."}
+                      </p>
+                    ) : (
+                      <>
+                        <label className="patient-ack">
+                          <input
+                            type="checkbox"
+                            checked={ack}
+                            disabled={busy}
+                            onChange={(e) => setAck(e.target.checked)}
+                          />
+                          {
+                            "I compared the possible matches and confirm this is a distinct patient."
+                          }
+                        </label>
+                        <div className="staff-field">
+                          <label htmlFor={`${id}-reason`}>
+                            Reason for continuing with this patient record
+                          </label>
+                          <textarea
+                            id={`${id}-reason`}
+                            rows={3}
+                            maxLength={500}
+                            value={reason}
+                            disabled={busy}
+                            onChange={(e) => setReason(e.target.value)}
+                          />
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
               </>
@@ -385,7 +586,7 @@ export default function PatientEditor({
               <button
                 type="button"
                 className="staff-button"
-                disabled={busy || dirty}
+                disabled={busy || dirty || Boolean(patient.reconciledTo)}
                 onClick={onSelect}
               >
                 {selectionLabel} {patient.patientNumber}
@@ -394,7 +595,11 @@ export default function PatientEditor({
             <button
               type="submit"
               className="staff-button staff-button-primary"
-              disabled={busy || samePerson}
+              disabled={
+                busy ||
+                samePerson ||
+                Boolean(reuse || inspect || compare || patient.reconciledTo)
+              }
             >
               {busy
                 ? "Checking…"
@@ -416,5 +621,18 @@ export default function PatientEditor({
         )}
       </form>
     </OperationalDialog>
+  );
+}
+
+function PatientComparison({ record }) {
+  return (
+    <dl className="patient-summary">
+      {PATIENT_FIELDS.map((field) => (
+        <div key={field}>
+          <dt>{PATIENT_LABELS[field]}</dt>
+          <dd>{record[field]}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

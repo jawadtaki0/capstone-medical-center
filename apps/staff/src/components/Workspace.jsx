@@ -345,6 +345,7 @@ export default function Workspace({
         ) : view === "patients" && patientsAllowed ? (
           <PatientRegistry
             api={api}
+            canReconcile={roles.includes("Admin")}
             onError={onError}
             onPendingChange={onPendingChange}
           />

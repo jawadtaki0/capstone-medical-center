@@ -21,6 +21,7 @@ export default function PatientRegistry({
   onError,
   onPendingChange,
   onSelect,
+  canReconcile = false,
   registrationLabel,
   selectionLabel = "Select for booking",
   embedded = false,
@@ -103,7 +104,7 @@ export default function PatientRegistry({
     if (button) opener.current = button;
     const found = await run(() => api.readPatient({ patientId }));
     if (found) {
-      setEditor(found.patient);
+      setEditor({ ...found.patient, historical: found.historical });
       setNotice("");
     }
   }
@@ -290,6 +291,7 @@ export default function PatientRegistry({
       )}
       {editor && (
         <PatientEditor
+          key={editor.id ?? "registration"}
           registrationLabel={registrationLabel}
           api={api}
           patient={editor}
@@ -308,6 +310,26 @@ export default function PatientRegistry({
             setEditor(null);
             await open(patientId);
           }}
+          onReuse={(p) => {
+            if (onSelect) {
+              close();
+              onSelect(p);
+            } else {
+              setEditor(p);
+              setResults({ patients: [p], nextCursor: null });
+            }
+          }}
+          onReconciled={
+            canReconcile
+              ? (p) => {
+                  setEditor(null);
+                  setResults({ patients: [p], nextCursor: null });
+                  setNotice(
+                    `Reconciliation recorded. Keep patient ${p.patientNumber}.`,
+                  );
+                }
+              : undefined
+          }
           onSaved={(p) => {
             setEditor(null);
             setNotice(`Patient ${p.patientNumber} saved.`);

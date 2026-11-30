@@ -178,6 +178,11 @@ export function createBookingService({
       .collection("patients")
       .findOne({ _id: uuid(input.patientId) }, { session });
     if (!p) throw fail("patient_missing", "Select an existing patient.", 404);
+    if (p.reconciledTo)
+      throw fail(
+        "patient_stale",
+        "Select the patient record kept after reconciliation.",
+      );
     if (
       !Number.isSafeInteger(input.patientRevision) ||
       input.patientRevision !== p.revision
@@ -219,12 +224,21 @@ export function createBookingService({
         s.capacity === null ? null : Math.max(0, s.capacity - confirmed),
     };
   }
+  async function patientHistoryIds(p, session) {
+    const keptId = p.reconciledTo ?? p._id;
+    const historical = await db
+      .collection("patients")
+      .find({ reconciledTo: keptId }, { session, projection: { _id: 1 } })
+      .toArray();
+    return [keptId, ...historical.map(({ _id }) => _id)];
+  }
   async function overlaps(p, s, session) {
+    const patientIds = await patientHistoryIds(p, session);
     return (
       await bookings
         .find(
           {
-            patientId: p._id,
+            patientId: { $in: patientIds },
             date: s.date,
             status: "confirmed",
             datedSessionId: { $ne: s.id },
@@ -257,7 +271,11 @@ export function createBookingService({
       );
     if (
       await bookings.findOne(
-        { datedSessionId: s.id, patientId: p._id, status: "confirmed" },
+        {
+          datedSessionId: s.id,
+          patientId: { $in: await patientHistoryIds(p, session) },
+          status: "confirmed",
+        },
         { session },
       )
     )

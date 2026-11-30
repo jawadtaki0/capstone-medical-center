@@ -165,7 +165,11 @@ export function createLabService({
         const patient = await db
           .collection("patients")
           .findOne({ _id: clean(input.patientId) }, options);
-        if (!patient || patient.revision !== input.patientRevision)
+        if (
+          !patient ||
+          patient.reconciledTo ||
+          patient.revision !== input.patientRevision
+        )
           fail("Select the current patient record again.", 409);
         const ids = input.testIds;
         if (
