@@ -585,18 +585,11 @@ test("saved manager phone stays read-only while account creation still collects 
   );
 });
 
-test("own profile has an address-only editor and an honest delivery-unavailable explanation", async () => {
+test("own profile saves only the address and verifies saved contacts separately", async () => {
   const { default: Profile } =
     await import("../src/components/StaffProfile.jsx");
   const html = renderToStaticMarkup(createElement(Profile, { api: {} }));
-  assert.match(
-    html,
-    /Phone changes are unavailable until real WhatsApp delivery is configured and successfully tested/,
-  );
-  assert.match(
-    html,
-    /No simulated delivery verifies your saved contacts or enables recovery/,
-  );
+  assert.doesNotMatch(html, /Verify on WhatsApp/);
   const source = readFileSync(
     new URL("../src/components/StaffProfile.jsx", import.meta.url),
     "utf8",
@@ -604,6 +597,8 @@ test("own profile has an address-only editor and an honest delivery-unavailable 
   assert.match(source, /Edit profile/);
   assert.doesNotMatch(source, /name="phone"|phone: String\(data\.get/);
   assert.match(source, /emailOpen\s*&&\s*\(?\s*<ContactChange/);
+  assert.match(source, /phoneOpen\s*&&\s*\(?\s*<ContactChange/);
+  assert.match(source, /Verify on WhatsApp/);
   assert.match(source, /"Save changes"/);
   assert.match(source, />\s*Cancel\s*<\/button>/);
   assert.doesNotMatch(source, /Save address|Cancel address editing/);

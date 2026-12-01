@@ -2,6 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { loadPublicLogo } from "../test-support/public-logo-module.js";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "rolldown/utils";
 import { createElement } from "react";
@@ -11,6 +12,8 @@ import { services } from "../src/data/homeContent.js";
 const root = new URL("../src/", import.meta.url).href;
 const hook = registerHooks({
   load(url, context, next) {
+    const logo = loadPublicLogo(url);
+    if (logo) return logo;
     if (
       !url.startsWith(root) &&
       !url.startsWith(new URL("../../../shared/ui/", import.meta.url).href)

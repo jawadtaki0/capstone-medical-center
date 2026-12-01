@@ -20,7 +20,7 @@ after(async () => {
   }
 });
 
-test("only a Lab Admin gets the prepare-draft form", async () => {
+test("Admin and Lab Admin may open the prepare-draft form without creating an order", async () => {
   for (const text of [
     "prepare an order for Lina Khoury, test CBC, hemoglobin 13",
     "حضر تقرير للمريضة لينا خوري فحص CBC",
@@ -32,13 +32,13 @@ test("only a Lab Admin gets the prepare-draft form", async () => {
         body: { text, lab: true },
       });
       assert.equal(result.status, 200);
+      const canPrepare = role === "Admin" || role === "Lab Admin";
       assert.equal(
         result.body.task?.type,
-        role === "Lab Admin" ? "labPrepare" : undefined,
+        canPrepare ? "labPrepare" : undefined,
         `${role}: ${text}`,
       );
-      if (role === "Lab Admin")
-        assert.ok(result.body.task.prefill.firstName, text);
+      if (canPrepare) assert.ok(result.body.task.prefill.firstName, text);
     }
   assert.equal(await f.db.collection("lab_orders").countDocuments(), 0);
 });

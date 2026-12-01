@@ -671,7 +671,7 @@ test("all booking-role combinations retain current explicit scope enforcement", 
   for (const [roles, granted, permitted] of [
     [["Admin"], false, true],
     [["Receptionist"], true, true],
-    [["Clinic Admin"], true, false],
+    [["Clinic Admin"], true, true],
     [["Lab Admin"], true, false],
     [["Clinic Admin", "Receptionist"], true, true],
     [["Lab Admin", "Receptionist"], false, false],

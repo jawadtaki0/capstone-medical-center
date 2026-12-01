@@ -63,5 +63,7 @@ test("Duplicate review has a same-person option in addition to the existing two 
   assert.match(editor, /Open existing record/);
   assert.match(editor, /confirm this is a distinct/);
   assert.match(editor, /These may be the same person/);
-  assert.match(editor, /authorized registry review/i);
+  assert.match(editor, /Use existing patient/);
+  assert.match(editor, /onReconciled && patient\.id && !dirty/);
+  assert.match(editor, /Compare saved records/);
 });

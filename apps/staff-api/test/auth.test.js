@@ -78,7 +78,7 @@ test("bundled licensed common-password data is checked offline against complete 
     "utf8",
   )
     .trimEnd()
-    .split("\n");
+    .split(/\r?\n/);
   assert.ok(
     entries.length > 10000,
     "The reviewed substantial dictionary must be bundled with the authority.",

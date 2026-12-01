@@ -216,10 +216,10 @@ test("manual notices use approved name/title/date/bold status and bilingual cent
     ),
   );
   assert.ok(english.includes("\n*CONFIRMED*\nThis is your attendance window."));
-  assert.ok(english.endsWith("Cedar Medical Center CMC"));
+  assert.ok(english.endsWith("Cedar Medical Center"));
   assert.ok(arabic.includes("\nد.: "));
   assert.ok(arabic.includes("\n*مؤكد*\nهذه فترة الحضور."));
-  assert.ok(arabic.endsWith("مركز سيدر للخدمات الطبية CMC"));
+  assert.ok(arabic.endsWith("مركز سيدر الطبي"));
   assert.ok(
     arabic.includes(
       `\u2066${request.session.startTime}–${request.session.endTime}\u2069`,
