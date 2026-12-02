@@ -186,6 +186,7 @@ export function createApp({
         "/",
         "/doctors",
         "/schedule",
+        "/privacy",
         "/request",
         "/track",
         ...(patientAccounts ? ["/account"] : []),

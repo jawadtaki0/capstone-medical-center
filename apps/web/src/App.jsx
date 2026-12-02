@@ -14,6 +14,7 @@ import PrototypeDialog from "./components/PrototypeDialog.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import SchedulePage from "./pages/SchedulePage.jsx";
 import DoctorsPage from "./pages/DoctorsPage.jsx";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage.jsx";
 import ServicePage from "./pages/ServicePage.jsx";
 import { services } from "./data/homeContent.js";
 
@@ -34,8 +35,9 @@ export default function App() {
   const onHomePage = pathname === "";
   const onAccountPage = patientAccounts && pathname === "/account";
   const onGuestCancellation = pathname === "/cancel";
+  const onPrivacyPage = pathname === "/privacy";
   useEffect(() => {
-    if (!patientAccounts) return;
+    if (!patientAccounts || onPrivacyPage) return;
     let current = true;
     accountRequest("session").then(
       (result) => {
@@ -50,7 +52,7 @@ export default function App() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [onPrivacyPage]);
   const service = services.find(
     (item) => pathname === `/services/${item.slug}`,
   );
@@ -67,6 +69,10 @@ export default function App() {
       "/schedule": [
         "Schedule · Cedar Medical Center",
         "Browse published professional sessions and center opening hours.",
+      ],
+      "/privacy": [
+        "Privacy Policy · Cedar Medical Center",
+        "How Cedar uses account, booking, and Lab information.",
       ],
       "/request": [
         "Request a clinic session · Cedar Medical Center",
@@ -135,7 +141,9 @@ export default function App() {
         }
         overlay={<PrototypeDialog dialogRef={dialog} action={previewAction} />}
       >
-        {onGuestCancellation ? (
+        {onPrivacyPage ? (
+          <PrivacyPolicyPage />
+        ) : onGuestCancellation ? (
           <Suspense fallback={<LoadingStatus label="Loading cancellation…" />}>
             <GuestCancellationPage />
           </Suspense>
