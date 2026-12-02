@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="Animated reschedule walk-through">
+<defs><style>
+.s0{animation:s0 16s infinite}@keyframes s0{0%,0.00%{opacity:0}1.00%,13.29%{opacity:1}14.29%,100%{opacity:0}}.s1{animation:s1 16s infinite}@keyframes s1{0%,14.28%{opacity:0}15.29%,27.57%{opacity:1}28.57%,100%{opacity:0}}.s2{animation:s2 16s infinite}@keyframes s2{0%,28.56%{opacity:0}29.57%,41.86%{opacity:1}42.86%,100%{opacity:0}}.s3{animation:s3 16s infinite}@keyframes s3{0%,42.85%{opacity:0}43.86%,56.14%{opacity:1}57.14%,100%{opacity:0}}.s4{animation:s4 16s infinite}@keyframes s4{0%,57.13%{opacity:0}58.14%,70.43%{opacity:1}71.43%,100%{opacity:0}}.s5{animation:s5 16s infinite}@keyframes s5{0%,71.42%{opacity:0}72.43%,84.71%{opacity:1}85.71%,100%{opacity:0}}.s6{animation:s6 16s infinite}@keyframes s6{0%,85.70%{opacity:0}86.71%,99.00%{opacity:1}100.00%,100%{opacity:0}}
+.pkt{animation:pkt 16s linear infinite}
+@keyframes pkt{0%{transform:translate(165px,145px);opacity:0}2%{transform:translate(180px,145px);opacity:1}12.14%,22.86%{transform:translate(600px,145px)}37.14%,60.00%{transform:translate(1035px,145px);opacity:1}65.71%{transform:translate(820px,145px);opacity:1}68.57%{transform:translate(800px,145px);opacity:0}74.29%{transform:translate(1035px,145px);opacity:0}75.71%{transform:translate(1035px,145px);opacity:1}80.71%{transform:translate(600px,145px);opacity:1}85.71%{transform:translate(165px,145px);opacity:1}90.00%,100%{transform:translate(165px,145px);opacity:0}}
+.old{animation:old 16s infinite}@keyframes old{0%,85.71%{opacity:1}87.14%,100%{opacity:0}}
+.new{animation:new 16s infinite}@keyframes new{0%,85.71%{opacity:0}87.14%,99%{opacity:1}100%{opacity:0}}
+.cut{animation:cut 16s infinite}@keyframes cut{0%,57.14%{opacity:0}58.57%,70.71%{opacity:1}71.43%,100%{opacity:0}}
+.tx{animation:tx 16s infinite}@keyframes tx{0%,42.86%{opacity:0}44.29%,55.71%{opacity:1}57.14%,100%{opacity:0}}
+.q{animation:q 16s infinite}@keyframes q{0%,14.29%{opacity:0}15.71%,85.71%{opacity:1}87.14%,100%{opacity:0}}
+.lock{animation:lock 16s infinite}@keyframes lock{0%,71.43%{opacity:0}72.86%,84.29%{opacity:1}85.71%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.s6,.new{opacity:1}.old,.s0,.s1,.s2,.s3,.s4,.s5,.cut,.tx,.q,.lock,.pkt{opacity:0}}
+</style></defs>
+<rect width="1200" height="420" rx="22" fill="#061c26" stroke="#24566a"/>
+<g style="font-family:'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif">
+<text x="40" y="44" font-size="15" font-weight="700" letter-spacing="2" fill="#4fb3d4">CEDAR IN MOTION · A RESCHEDULE THAT SURVIVES A DROPPED CONNECTION</text>
+<line x1="290" y1="145" x2="475" y2="145" stroke="#24566a" stroke-width="3" stroke-dasharray="6 7"/>
+<line x1="725" y1="145" x2="910" y2="145" stroke="#24566a" stroke-width="3" stroke-dasharray="6 7"/>
+<text x="382" y="134" text-anchor="middle" font-size="13" fill="#6f8f9b">HTTPS</text>
+<text x="817" y="134" text-anchor="middle" font-size="13" fill="#6f8f9b">WebSocket (opened by Staff)</text>
+<rect x="40" y="70" width="250" height="150" rx="18" fill="#0f2c39" stroke="#24566a" stroke-width="2"/><text x="165" y="118" text-anchor="middle" font-size="30">📱</text><text x="165" y="160" text-anchor="middle" font-size="20" font-weight="700" fill="#e8f4f8">Patient website</text><text x="165" y="188" text-anchor="middle" font-size="14" fill="#9cc3d0">Vercel · React</text>
+<rect x="475" y="70" width="250" height="150" rx="18" fill="#0f2c39" stroke="#24566a" stroke-width="2"/><text x="600" y="118" text-anchor="middle" font-size="30">☁️</text><text x="600" y="160" text-anchor="middle" font-size="20" font-weight="700" fill="#e8f4f8">Public API</text><text x="600" y="188" text-anchor="middle" font-size="14" fill="#9cc3d0">Render · MongoDB Atlas</text>
+<rect x="910" y="70" width="250" height="150" rx="18" fill="#0f2c39" stroke="#24566a" stroke-width="2"/><text x="1035" y="118" text-anchor="middle" font-size="30">🖥️</text><text x="1035" y="160" text-anchor="middle" font-size="20" font-weight="700" fill="#e8f4f8">Cedar Staff</text><text x="1035" y="188" text-anchor="middle" font-size="14" fill="#9cc3d0">Windows · local MongoDB</text>
+<g class="cut"><text x="817" y="176" text-anchor="middle" font-size="34" fill="#ff5a6e">✂</text><text x="817" y="204" text-anchor="middle" font-size="13" font-weight="700" fill="#ff5a6e">connection lost</text></g>
+<g class="q"><rect x="530" y="232" width="140" height="30" rx="15" fill="#f2b24c" opacity=".18"/><text x="600" y="252" text-anchor="middle" font-size="14" font-weight="600" fill="#f2b24c">queued · req-7f3a</text></g>
+<g class="tx"><rect x="925" y="232" width="220" height="30" rx="15" fill="#4fd39a" opacity=".18"/><text x="1035" y="252" text-anchor="middle" font-size="14" font-weight="600" fill="#4fd39a">✓ committed in one transaction</text></g>
+<g class="lock"><rect x="925" y="232" width="220" height="30" rx="15" fill="#4fb3d4" opacity=".18"/><text x="1035" y="252" text-anchor="middle" font-size="14" font-weight="600" fill="#4fb3d4">↺ saved outcome returned</text></g>
+<rect x="60" y="232" width="210" height="62" rx="14" fill="#0f2c39" stroke="#24566a"/>
+<text x="76" y="256" font-size="13" fill="#9cc3d0">My appointment · confirmed</text>
+<text class="old" x="76" y="283" font-size="22" font-weight="700" fill="#e8f4f8">Tue · 09:00</text>
+<text class="new" x="76" y="283" font-size="22" font-weight="700" fill="#4fd39a">Tue · 11:30 ✓</text>
+<g class="pkt"><circle r="11" fill="#ff5a6e"/><circle r="18" fill="none" stroke="#ff5a6e" stroke-width="2" opacity=".4"/></g>
+<line x1="40" y1="330" x2="1160" y2="330" stroke="#24566a"/>
+<g class="s0"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">1</text><text x="100" y="384" font-size="19" fill="#e8f4f8">The patient asks to move the 09:00 booking to 11:30.</text></g>
+<g class="s1"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">2</text><text x="100" y="384" font-size="19" fill="#e8f4f8">The public API queues it under a request ID. The website still shows 09:00.</text></g>
+<g class="s2"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">3</text><text x="100" y="384" font-size="19" fill="#e8f4f8">Cedar Staff connects over its WebSocket and receives the request.</text></g>
+<g class="s3"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">4</text><text x="100" y="384" font-size="19" fill="#e8f4f8">One transaction reserves 11:30, releases 09:00 and saves the outcome.</text></g>
+<g class="s4"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">5</text><text x="100" y="384" font-size="19" fill="#e8f4f8">The connection drops before the website hears back.</text></g>
+<g class="s5"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">6</text><text x="100" y="384" font-size="19" fill="#e8f4f8">Staff reconnects. Same request ID, saved outcome, no second move.</text></g>
+<g class="s6"><circle cx="70" cy="378" r="16" fill="#4fb3d4"/><text x="70" y="384" text-anchor="middle" font-size="16" font-weight="700" fill="#fff">7</text><text x="100" y="384" font-size="19" fill="#e8f4f8">The website shows 11:30. One move is recorded.</text></g>
+</g>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-label="Cedar Medical Center">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4fafc"/><stop offset="1" stop-color="#dcedf3"/></linearGradient>
+<style>
+.tier{transform-box:fill-box;transform-origin:50% 100%;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{transform:scaleX(.2);opacity:0}to{transform:scaleX(1);opacity:1}}
+.pulse{stroke-dasharray:760;stroke-dashoffset:760;animation:draw 3.2s ease-in-out infinite}
+@keyframes draw{0%{stroke-dashoffset:760}55%{stroke-dashoffset:0}100%{stroke-dashoffset:-760}}
+.dot{animation:beat 1.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes beat{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.6);opacity:.35}}
+.fade{animation:fade 1s ease-out both}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.pulse{stroke-dashoffset:0}}
+</style>
+</defs>
+<rect width="1200" height="300" rx="22" fill="url(#g)"/>
+<circle cx="250" cy="150" r="128" fill="#ffffff" opacity=".55"/>
+<rect x="245.0" y="196" width="10.0" height="34.0" rx="3" fill="#6b4a2b"/>
+<path class="tier" style="animation-delay:0.00s" d="M130.0 202.0 Q250 170.0 370.0 202.0 Q250 192.0 130.0 202.0Z" fill="#0f5e4a"/>
+<path class="tier" style="animation-delay:0.12s" d="M150.0 176.0 Q250 144.0 350.0 176.0 Q250 166.0 150.0 176.0Z" fill="#16795f"/>
+<path class="tier" style="animation-delay:0.24s" d="M172.0 152.0 Q250 120.0 328.0 152.0 Q250 142.0 172.0 152.0Z" fill="#0f5e4a"/>
+<path class="tier" style="animation-delay:0.36s" d="M194.0 130.0 Q250 98.0 306.0 130.0 Q250 120.0 194.0 130.0Z" fill="#1f9675"/>
+<path class="tier" style="animation-delay:0.48s" d="M216.0 110.0 Q250 78.0 284.0 110.0 Q250 100.0 216.0 110.0Z" fill="#16795f"/>
+<g style="font-family:'Segoe UI',system-ui,-apple-system,Helvetica,Arial,sans-serif">
+<text class="fade" x="430" y="112" font-size="54" font-weight="700" fill="#0b2e3b">Cedar Medical Center</text>
+<text class="fade" style="animation-delay:.25s" x="432" y="152" font-size="21" fill="#3d6573">A patient website and a Windows staff app, kept in step</text>
+<text class="fade" style="animation-delay:.5s" x="432" y="186" font-size="16" fill="#0b6a8a" font-weight="600">Bookings · Lab reports · Family profiles · English + العربية · On-device assistants</text>
+</g>
+<path class="pulse" d="M520 236 H690 L706 236 L718 204 L732 268 L746 214 L758 236 H1150" fill="none" stroke="#c8102e" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle class="dot" cx="1150" cy="236" r="6" fill="#c8102e"/>
+</svg>
