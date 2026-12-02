@@ -407,6 +407,9 @@ export function Footer({
         </div>
         <div className="footer-bottom">
           <p>© 2026 Cedar Medical Center</p>
+          <a className="text-button" href="/privacy">
+            Privacy Policy
+          </a>
           <p>
             {homePage || publicDesign
               ? "Choosing a session does not reserve an appointment; requests require reception confirmation."

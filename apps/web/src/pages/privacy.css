@@ -1,0 +1,13 @@
+.privacy-policy {
+  max-width: 52rem;
+  padding-block: clamp(2rem, 5vw, 4rem);
+}
+
+.privacy-policy h2 {
+  margin-top: 1.75rem;
+}
+
+.privacy-policy a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
