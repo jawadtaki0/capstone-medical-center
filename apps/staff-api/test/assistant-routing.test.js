@@ -131,8 +131,8 @@ test("each role is only offered topics its permissions allow", () => {
   });
   assert.ok(admin.includes("book_help"));
   assert.ok(admin.includes("lab_release_help"));
-  assert.ok(!admin.includes("lab_order_help"));
-  assert.ok(!admin.includes("lab_collect_help"));
+  assert.ok(admin.includes("lab_order_help"));
+  assert.ok(admin.includes("lab_collect_help"));
 
   const clinic = caps(["Clinic Admin"], { bookingView: true, schedules: true });
   assert.ok(clinic.includes("sessions"));

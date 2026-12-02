@@ -70,22 +70,30 @@ const CASES = [
     "checkin",
     ["Admin", "Clinic Admin", "Receptionist"],
   ],
-  ["add a walk-in patient to the queue", "walkin", ["Admin", "Receptionist"]],
+  [
+    "add a walk-in patient to the queue",
+    "walkin",
+    ["Admin", "Clinic Admin", "Receptionist"],
+  ],
   [
     "publish the schedule changes to the website",
     "publish",
     ["Admin", "Clinic Admin"],
   ],
-  ["reject the website request", "request", ["Admin", "Receptionist"]],
+  [
+    "reject the website request",
+    "request",
+    ["Admin", "Clinic Admin", "Receptionist"],
+  ],
   [
     "update Lina Khoury's phone number",
     "patientUpdate",
     ["Admin", "Clinic Admin", "Lab Admin", "Receptionist"],
   ],
-  ["recollect the sample for Lina Khoury", "recollect", ["Lab Admin"]],
-  ["reopen the report for Lina Khoury", "reopen", ["Lab Admin"]],
+  ["recollect the sample for Lina Khoury", "recollect", ["Admin", "Lab Admin"]],
+  ["reopen the report for Lina Khoury", "reopen", ["Admin", "Lab Admin"]],
   ["withdraw the report for Lina Khoury", "withdraw", ["Admin", "Lab Admin"]],
-  ["add a new test to the Lab catalogue", "catalogue", ["Lab Admin"]],
+  ["add a new test to the Lab catalogue", "catalogue", ["Admin", "Lab Admin"]],
   ["change the doctor's weekly hours", "schedule", ["Admin", "Clinic Admin"]],
 ];
 

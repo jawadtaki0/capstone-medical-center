@@ -237,7 +237,7 @@ test("absent existing budget authority is never recreated or assigned a new iden
   });
 });
 
-test("two real private operator processes preserve DPAPI configuration and admit one confirmed increase", async () => {
+test("the retired allowance command leaves private configuration and usage unchanged", async () => {
   const runtime = await mkdtemp(
     join(tmpdir(), "capstone-allowance-operator-test-"),
   );
@@ -276,12 +276,12 @@ test("two real private operator processes preserve DPAPI configuration and admit
           env: { ...process.env, CAPSTONE_STAFF_RUNTIME_DIR: runtime },
         },
       );
-    const results = await Promise.allSettled([run(9), run(10)]);
-    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
-    assert.equal(results.filter((r) => r.status === "rejected").length, 1);
-    const after = await delivery.loadDeliveryConfig({ directory });
-    assert.ok([9, 10].includes(after.allowance));
-    assert.deepEqual({ ...after, allowance: 5 }, original);
+    const before = await readFile(join(directory, "gmail.dpapi"));
+    const results = await Promise.all([run(9), run(10)]);
+    assert.deepEqual(
+      await delivery.loadDeliveryConfig({ directory }),
+      original,
+    );
     assert.deepEqual(
       await readFile(join(runtime, "synthetic-usage.json")),
       usage,
@@ -289,21 +289,16 @@ test("two real private operator processes preserve DPAPI configuration and admit
     const bytes = await readFile(join(directory, "gmail.dpapi"));
     assert.equal(bytes.includes(Buffer.from(original.appPassword)), false);
     assert.equal(bytes.includes(Buffer.from(original.sender)), false);
-    for (const result of results) {
-      const output =
-        result.status === "fulfilled"
-          ? result.value.stdout
-          : result.reason.stderr;
+    for (const { stdout } of results) {
+      assert.match(stdout, /allowance and monthly ceiling are retired/);
       assert.doesNotMatch(
-        output,
+        stdout,
         new RegExp(
           `${original.appPassword}|${original.sender}|${original.approvalId}`,
         ),
       );
     }
-    const before = await readFile(join(directory, "gmail.dpapi"));
-    await assert.rejects(run(9));
-    assert.deepEqual(await readFile(join(directory, "gmail.dpapi")), before);
+    assert.deepEqual(bytes, before);
     assert.deepEqual(await readdir(directory), ["gmail.dpapi"]);
   } finally {
     assert.ok(

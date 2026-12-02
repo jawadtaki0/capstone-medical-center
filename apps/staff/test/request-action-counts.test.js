@@ -68,9 +68,13 @@ test("Requests and Messages tabs use independent authorized action totals; Histo
   );
   assert.match(markup, /0 requests awaiting decision/);
   assert.match(markup, /2 messages needing action/);
-  const historyButton = markup.match(
-    /<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/s,
-  )?.[1];
+  const historyButton = [
+    ...markup.matchAll(
+      /<button[^>]*aria-pressed="true"[^>]*>(.*?)<\/button>/gs,
+    ),
+  ]
+    .map(([, label]) => label.trim())
+    .find((label) => label.startsWith("History"));
   assert.equal(historyButton?.trim(), "History");
   assert.doesNotMatch(historyButton, /count|amber|needs-action/);
   const unknown = renderToStaticMarkup(
