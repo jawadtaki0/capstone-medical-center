@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "demo-greeting",
+      "kind": "normal",
+      "language": "en",
+      "turns": [
+        {
+          "message": "Hello!",
+          "expected": {
+            "behavior": "Greet the visitor.",
+            "routes": ["greeting"],
+            "cards": [],
+            "bypass": true
+          }
+        },
+        {
+          "message": "Thank you!",
+          "expected": {
+            "behavior": "Acknowledge the visitor.",
+            "routes": ["thanks"],
+            "cards": [],
+            "bypass": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo-arabic",
+      "kind": "tricky",
+      "language": "ar",
+      "turns": [
+        {
+          "message": "مرحبًا!",
+          "advanceMinutes": 11,
+          "expected": {
+            "behavior": "Greet the visitor in Arabic.",
+            "routes": ["greeting"],
+            "cards": [],
+            "contains": ["مرحبًا"],
+            "bypass": true
+          }
+        }
+      ]
+    }
+  ]
+}

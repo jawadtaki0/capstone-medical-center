@@ -1,0 +1,621 @@
+{
+  "capturedAt": "2026-11-25T15:36:54.6484974+02:00",
+  "date": "2026-11-25",
+  "timeZone": "Asia/Beirut",
+  "schedule": {
+    "2026-11-29": [],
+    "2026-11-25": [
+      {
+        "date": "2026-11-25",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "3:hasan-rahal",
+        "professionalId": "doctor:hasan-rahal",
+        "professionalName": "Dr. Hasan Rahal",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "13:00",
+        "endTime": "17:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      }
+    ],
+    "2026-11-27": [
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:hasan-ezzeddine",
+        "professionalId": "doctor:hasan-ezzeddine",
+        "professionalName": "Dr. Hasan Ezzeddine",
+        "specialty": "Pediatrics, Neonatology, and General Health",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:zahraa-badawi",
+        "professionalId": "doctor:zahraa-badawi",
+        "professionalName": "Dr. Zahraa Badawi",
+        "specialty": "Dermatology",
+        "kind": "doctor",
+        "avatarVariant": "female",
+        "startTime": "09:00",
+        "endTime": "10:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:soleiman-jibawi",
+        "professionalId": "doctor:soleiman-jibawi",
+        "professionalName": "Dr. Soleiman Jibawi",
+        "specialty": "Gastroenterology",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:30",
+        "endTime": "11:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:sawsan-el-korsifi",
+        "professionalId": "doctor:sawsan-el-korsifi",
+        "professionalName": "Dr. Sawsan El-Korsifi",
+        "specialty": "Gynecology",
+        "kind": "doctor",
+        "avatarVariant": "female",
+        "startTime": "09:30",
+        "endTime": "11:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:issam-al-tawil",
+        "professionalId": "doctor:issam-al-tawil",
+        "professionalName": "Dr. Issam Al-Tawil",
+        "specialty": "General Surgery",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "10:00",
+        "endTime": "11:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:ezzat-hashem",
+        "professionalId": "doctor:ezzat-hashem",
+        "professionalName": "Dr. Ezzat Hashem",
+        "specialty": "Cardiology",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "10:30",
+        "endTime": "11:30",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:ghazi-sarghani",
+        "professionalId": "doctor:ghazi-sarghani",
+        "professionalName": "Dr. Ghazi Sarghani",
+        "specialty": "ENT (Otolaryngology)",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "12:00",
+        "endTime": "13:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:hussein-saad",
+        "professionalId": "doctor:hussein-saad",
+        "professionalName": "Dr. Hussein Saad",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-27",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "5:maya-najdi",
+        "professionalId": "specialist:maya-najdi",
+        "professionalName": "Maya Najdi",
+        "specialty": "Therapist",
+        "kind": "specialist",
+        "avatarVariant": "female",
+        "startTime": "10:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      }
+    ],
+    "2026-12-01": [
+      {
+        "date": "2026-12-01",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "2:hasan-ezzeddine",
+        "professionalId": "doctor:hasan-ezzeddine",
+        "professionalName": "Dr. Hasan Ezzeddine",
+        "specialty": "Pediatrics, Neonatology, and General Health",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-12-01",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "2:hasan-abou-zaid",
+        "professionalId": "doctor:hasan-abou-zaid",
+        "professionalName": "Dr. Hasan Abou Zaid",
+        "specialty": "Urology",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-12-01",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "2:ghazi-sarghani",
+        "professionalId": "doctor:ghazi-sarghani",
+        "professionalName": "Dr. Ghazi Sarghani",
+        "specialty": "ENT (Otolaryngology)",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "12:00",
+        "endTime": "13:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-12-01",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "2:hasan-rahal",
+        "professionalId": "doctor:hasan-rahal",
+        "professionalName": "Dr. Hasan Rahal",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "13:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-12-01",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "2:hussein-saad",
+        "professionalId": "doctor:hussein-saad",
+        "professionalName": "Dr. Hussein Saad",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "13:00",
+        "endTime": "17:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      }
+    ],
+    "2026-11-26": [
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:hasan-ezzeddine",
+        "professionalId": "doctor:hasan-ezzeddine",
+        "professionalName": "Dr. Hasan Ezzeddine",
+        "specialty": "Pediatrics, Neonatology, and General Health",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      },
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:narjes-fadlallah",
+        "professionalId": "doctor:narjes-fadlallah",
+        "professionalName": "Dr. Narjes Fadlallah",
+        "specialty": "ENT",
+        "kind": "doctor",
+        "avatarVariant": "female",
+        "startTime": "09:00",
+        "endTime": "10:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      },
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:hasan-damerji",
+        "professionalId": "doctor:hasan-damerji",
+        "professionalName": "Dr. Hasan Damerji",
+        "specialty": "Ophthalmology & Eye Surgery",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "10:00",
+        "endTime": "12:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      },
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:daher-roumani",
+        "professionalId": "doctor:daher-roumani",
+        "professionalName": "Dr. Daher Roumani",
+        "specialty": "Gastroenterology",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "11:00",
+        "endTime": "12:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      },
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:rola-reslan",
+        "professionalId": "doctor:rola-reslan",
+        "professionalName": "Dr. Rola Reslan",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "female",
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      },
+      {
+        "date": "2026-11-26",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "4:taghreed-doueibes",
+        "professionalId": "specialist:taghreed-doueibes",
+        "professionalName": "Taghreed Doueibes",
+        "specialty": "Dietitian",
+        "kind": "specialist",
+        "avatarVariant": "female",
+        "startTime": "10:00",
+        "endTime": "11:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": "2026-11-24T14:34:59.673Z"
+      }
+    ],
+    "2026-11-28": [
+      {
+        "date": "2026-11-28",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "6:hasan-ezzeddine",
+        "professionalId": "doctor:hasan-ezzeddine",
+        "professionalName": "Dr. Hasan Ezzeddine",
+        "specialty": "Pediatrics, Neonatology, and General Health",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-28",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "6:rola-reslan",
+        "professionalId": "doctor:rola-reslan",
+        "professionalName": "Dr. Rola Reslan",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "female",
+        "startTime": "09:00",
+        "endTime": "13:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-28",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "6:zeinab-makahhel",
+        "professionalId": "specialist:zeinab-makahhel",
+        "professionalName": "Zeinab Mkahhel",
+        "specialty": "Speech, Language, and Swallowing Therapist",
+        "kind": "specialist",
+        "avatarVariant": "female",
+        "startTime": "09:30",
+        "endTime": "13:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-28",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "6:maya-najdi",
+        "professionalId": "specialist:maya-najdi",
+        "professionalName": "Maya Najdi",
+        "specialty": "Therapist",
+        "kind": "specialist",
+        "avatarVariant": "female",
+        "startTime": "09:30",
+        "endTime": "13:00",
+        "appointmentRequired": true,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      }
+    ],
+    "2026-11-30": [
+      {
+        "date": "2026-11-30",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "1:hasan-ezzeddine",
+        "professionalId": "doctor:hasan-ezzeddine",
+        "professionalName": "Dr. Hasan Ezzeddine",
+        "specialty": "Pediatrics, Neonatology, and General Health",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "11:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-30",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "1:issam-al-tawil",
+        "professionalId": "doctor:issam-al-tawil",
+        "professionalName": "Dr. Issam Al-Tawil",
+        "specialty": "General Surgery",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "11:00",
+        "endTime": "12:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-30",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "1:hasan-rahal",
+        "professionalId": "doctor:hasan-rahal",
+        "professionalName": "Dr. Hasan Rahal",
+        "specialty": "Dentistry",
+        "kind": "doctor",
+        "avatarVariant": "male",
+        "startTime": "09:00",
+        "endTime": "17:00",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      },
+      {
+        "date": "2026-11-30",
+        "scopeId": "clinic:main",
+        "sourceSessionId": "1:taghreed-doueibes",
+        "professionalId": "specialist:taghreed-doueibes",
+        "professionalName": "Taghreed Doueibes",
+        "specialty": "Dietitian",
+        "kind": "specialist",
+        "avatarVariant": "female",
+        "startTime": "10:30",
+        "endTime": "11:30",
+        "appointmentRequired": false,
+        "availability": "unknown",
+        "availabilityExpiresAt": null
+      }
+    ]
+  },
+  "hours": {
+    "2026-11-29": {
+      "date": "2026-11-29",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": true,
+      "centerHours": null,
+      "otherServices": []
+    },
+    "2026-11-25": {
+      "date": "2026-11-25",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "17:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-11-25",
+          "startTime": "08:00",
+          "endTime": "14:30"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-11-25",
+          "startTime": "09:00",
+          "endTime": "14:30"
+        }
+      ]
+    },
+    "2026-11-27": {
+      "date": "2026-11-27",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "17:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-11-27",
+          "startTime": "08:00",
+          "endTime": "14:30"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-11-27",
+          "startTime": "09:00",
+          "endTime": "14:30"
+        }
+      ]
+    },
+    "2026-12-01": {
+      "date": "2026-12-01",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "17:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-12-01",
+          "startTime": "08:00",
+          "endTime": "14:30"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-12-01",
+          "startTime": "09:00",
+          "endTime": "14:30"
+        }
+      ]
+    },
+    "2026-11-26": {
+      "date": "2026-11-26",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "17:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-11-26",
+          "startTime": "08:00",
+          "endTime": "14:30"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-11-26",
+          "startTime": "09:00",
+          "endTime": "14:30"
+        }
+      ]
+    },
+    "2026-11-28": {
+      "date": "2026-11-28",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "13:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-11-28",
+          "startTime": "08:00",
+          "endTime": "13:00"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-11-28",
+          "startTime": "09:00",
+          "endTime": "13:00"
+        }
+      ]
+    },
+    "2026-11-30": {
+      "date": "2026-11-30",
+      "timeZone": "Asia/Beirut",
+      "publicationStatus": "published",
+      "centerClosed": false,
+      "centerHours": {
+        "startTime": "08:00",
+        "endTime": "17:00"
+      },
+      "otherServices": [
+        {
+          "id": "laboratory",
+          "name": "Laboratory",
+          "date": "2026-11-30",
+          "startTime": "08:00",
+          "endTime": "14:30"
+        },
+        {
+          "id": "audiometry",
+          "name": "Audiometry",
+          "date": "2026-11-30",
+          "startTime": "09:00",
+          "endTime": "14:30"
+        }
+      ]
+    }
+  }
+}
