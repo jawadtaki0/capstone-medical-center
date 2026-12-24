@@ -307,6 +307,8 @@ export function patientAccountRouter({
 
   function post(path, handler) {
     router.post(path, async (req, res) => {
+      if (secure && path === "/signup")
+        console.info("patient_account_signup_received");
       await budget(["source", sourceReader(req)], 60, 15 * 60_000);
       const body = req.body;
       if (!body || typeof body !== "object" || Array.isArray(body))
@@ -555,10 +557,23 @@ export function patientAccountRouter({
       });
       try {
         await send(to, "activate", token, body.language);
-      } catch {
-        console.warn("patient_account_activation_delivery_failed");
+        if (secure)
+          console.info("patient_account_activation_delivery_accepted");
+      } catch (error) {
+        console.warn("patient_account_activation_delivery_failed", {
+          stage: ["oauth", "send"].includes(error?.deliveryStage)
+            ? error.deliveryStage
+            : "delivery",
+          reason:
+            /^(?:invalid_grant|invalid_client|invalid_scope|unauthorized_client|invalid_response|network_or_invalid_response|timeout|http_[1-5][0-9]{2})$/.test(
+              error?.deliveryReason,
+            )
+              ? error.deliveryReason
+              : "unknown",
+        });
       }
-    }
+    } else if (secure)
+      console.info("patient_account_activation_skipped_existing");
     return { ok: true };
   });
 

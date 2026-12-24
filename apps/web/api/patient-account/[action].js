@@ -73,6 +73,10 @@ export function createPatientAccountProxy({ secret, send = fetch } = {}) {
         redirect: "error",
         signal: AbortSignal.timeout(30_000),
       });
+      if (path.endsWith("/signup") && !upstream.ok)
+        console.info("patient_account_signup_relay_response", {
+          status: upstream.status,
+        });
       const outgoing = new Headers(headers);
       outgoing.set(
         "Content-Type",
@@ -88,7 +92,12 @@ export function createPatientAccountProxy({ secret, send = fetch } = {}) {
         status: upstream.status,
         headers: outgoing,
       });
-    } catch {
+    } catch (error) {
+      if (path.endsWith("/signup"))
+        console.warn("patient_account_signup_relay_failed", {
+          reason:
+            error?.name === "TimeoutError" ? "timeout" : "network_or_response",
+        });
       return reply(503, "try_later");
     }
   };

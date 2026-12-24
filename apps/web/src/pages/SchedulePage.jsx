@@ -115,6 +115,30 @@ export default function SchedulePage({ onPreview }) {
             <h2 id="schedule-results-title">{longDate(selectedDate)}</h2>
           </div>
 
+          {result.capturedAt && (
+            <div className="schedule-state" role="status">
+              <p>
+                Showing the saved published schedule from{" "}
+                {new Date(result.capturedAt).toLocaleString("en", {
+                  timeZone: "Asia/Beirut",
+                })}{" "}
+                (Beirut).{" "}
+                {result.checking
+                  ? "Checking for updates."
+                  : "Live updates are unavailable."}{" "}
+                Booking requests use the live schedule.
+              </p>
+              {!result.checking && (
+                <button
+                  className="button schedule-outline-button"
+                  type="button"
+                  onClick={retry}
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
           {result.status === "loading" && (
             <div className="schedule-state">
               <LoadingStatus label="Loading this day’s schedule…" wakeHint />

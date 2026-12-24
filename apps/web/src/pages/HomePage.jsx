@@ -79,6 +79,15 @@ function HomepageLayout({ onPreview, result, retry, demo = false }) {
           </div>
         </div>
       )}
+      {result.capturedAt && (
+        <p className="container" role="status">
+          Showing a saved published schedule.{" "}
+          {result.checking
+            ? "Checking for updates."
+            : "Live updates are unavailable."}{" "}
+          <a href="/schedule">View schedule</a>
+        </p>
+      )}
       <Hero onPreview={onPreview} result={result} onRetry={retry} />
       <HomeContent result={result} />
     </div>

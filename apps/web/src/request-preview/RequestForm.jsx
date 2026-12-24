@@ -161,6 +161,7 @@ export function SessionSummary({
   );
 }
 export default function RequestForm({
+  sessionChecking = false,
   language,
   onLanguage,
   scenario = "ready",
@@ -412,6 +413,10 @@ export default function RequestForm({
         setMessage(t.formError);
         return;
       }
+      if (!session) {
+        setStep(0);
+        return;
+      }
       submissionAttempt.current(
         details,
         session,
@@ -649,6 +654,27 @@ export default function RequestForm({
             <div className="request-alert is-error" role="alert">
               {message}
             </div>
+          )}
+          {step === 0 &&
+            !preview &&
+            !bookingProfile &&
+            scenario !== "ready" && (
+              <button
+                type="button"
+                className="button button-secondary"
+                onClick={() => setStep(1)}
+              >
+                {language === "ar"
+                  ? "أدخل بيانات المريض أثناء الانتظار"
+                  : "Enter patient details while you wait"}
+              </button>
+            )}
+          {step === 2 && sessionChecking && (
+            <p role="status">
+              {language === "ar"
+                ? "جارٍ التحقق من جلسة الحساب…"
+                : "Checking your account session before submission…"}
+            </p>
           )}
           <form onSubmit={step === 2 ? submit : advance} noValidate>
             <fieldset disabled={busy} className="request-fields">
@@ -1052,16 +1078,22 @@ export default function RequestForm({
                 className="button button-primary"
                 type="submit"
                 disabled={
-                  busy || (step === 0 && (scenario !== "ready" || !session))
+                  busy ||
+                  (step === 2 && sessionChecking) ||
+                  (step === 0 && (scenario !== "ready" || !session))
                 }
               >
                 {busy
                   ? language === "ar"
                     ? "جارٍ الإرسال…"
                     : "Submitting…"
-                  : step === 2
-                    ? t.submit
-                    : t.next}
+                  : step === 1 && !session
+                    ? language === "ar"
+                      ? "اختيار موعد"
+                      : "Choose a session"
+                    : step === 2
+                      ? t.submit
+                      : t.next}
                 <span aria-hidden="true">{language === "ar" ? "←" : "→"}</span>
               </button>
             </div>

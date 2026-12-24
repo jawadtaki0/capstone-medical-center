@@ -49,7 +49,7 @@ export default function WebsiteRequestPage({ tracking = false, account }) {
   const blocked =
     needsVerification ||
     (account ? !bookingProfile : Boolean(requestedProfile));
-  const canLoad = tracking || (account !== undefined && !blocked);
+  const canLoad = tracking || !blocked;
   const [language, setLanguage] = useState(
       new URLSearchParams(window.location.search).get("lang") === "ar"
         ? "ar"
@@ -187,7 +187,7 @@ export default function WebsiteRequestPage({ tracking = false, account }) {
               <ReceptionHoursNotice language={language} />
             )}
           </>
-        ) : account === undefined ? (
+        ) : account === undefined && requestedProfile ? (
           <LoadingStatus label="Loading account…" />
         ) : blocked ? (
           <section
@@ -290,6 +290,7 @@ export default function WebsiteRequestPage({ tracking = false, account }) {
                 professionals={professionals}
                 sessions={sessions}
                 scenario={scenario}
+                sessionChecking={account === undefined}
                 loadUpcoming={upcoming}
                 preselectionSearch={selectionSearch.toString()}
                 onDateChange={(value) => {
@@ -317,6 +318,7 @@ export default function WebsiteRequestPage({ tracking = false, account }) {
                     },
                     honeypot,
                   };
+                  if (account === undefined) throw Error("try_later");
                   if (!bookingProfile)
                     return api("submit", { ...input, patient });
                   try {
